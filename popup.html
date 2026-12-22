@@ -934,7 +934,6 @@
 
   <div id="authSection" class="auth-section">
     <div class="auth-form">
-      <p class="auth-sso-hint">Войдите через msgtp.langame.ru</p>
       <button type="button" id="loginBtn" class="auth-btn">Авторизоваться через msgtp</button>
       <button type="button" id="pawsBtn" class="auth-paws-btn">У меня лапки</button>
       <div id="manualAuthBlock" class="manual-auth-block" style="display: none;">
@@ -984,26 +983,22 @@
     </div>
 
     <div id="scriptsTab" class="tab-content">
-      <p class="description">Пользовательские скрипты</p>
       <div id="scriptsList" class="favorites-list"></div>
     </div>
 
     <div id="settingsTab" class="tab-content">
       <div id="accountInfo" class="account-info">
         <div class="account-section">
-          <span class="account-title">Аккаунт</span>
           <div class="account-username" id="accountUsername"></div>
           <button id="logoutBtn" class="logout-btn" type="button">Выйти</button>
         </div>
       </div>
 
-      <p class="tagline">Не просто LanSearch — <strong>LanPlus</strong>. Поиск и удобные настройки для работы на доменах LanGame.</p>
 
       <div class="settings-group">
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Тема на сайте</span>
-            <span class="setting-desc update-status">Светлая → тёмная → AMOLED</span>
           </div>
           <div class="update-buttons">
             <button id="themeToggle" class="update-btn" type="button">Тёмная</button>
@@ -1015,7 +1010,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Новый UI</span>
-            <span class="setting-desc update-status">Шапка, фон, кнопки, гости, подписка — на всех страницах</span>
           </div>
           <div class="update-buttons">
             <button id="newUiToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1025,7 +1019,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Новый UI · сетка ПК</span>
-            <span class="setting-desc update-status">Карточки устройств на /all_clubs_pc/</span>
           </div>
           <div class="update-buttons">
             <button id="newUiAllClubsPcToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1035,7 +1028,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Современные стили карт ПК</span>
-            <span class="setting-desc update-status">Иные стили панели устройств</span>
           </div>
           <div class="update-buttons">
             <button id="pcStylesToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1044,7 +1036,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title" id="lanVncLabel">LanVNC</span>
-            <span class="setting-desc update-status">Показывать под «Управлять» на карточках ПК</span>
           </div>
           <div class="update-buttons">
             <button id="lanVncToggle" class="update-btn switch enabled" type="button" role="switch" aria-labelledby="lanVncLabel" aria-checked="true" disabled>Включен</button>
@@ -1056,7 +1047,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Обход модальных окон</span>
-            <span class="setting-desc update-status">Без подтверждений тех/блок на ПК</span>
           </div>
           <div class="update-buttons">
             <button id="modalBypassToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1066,7 +1056,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Оптимизация таблиц</span>
-            <span class="setting-desc update-status">Короче названия колонок</span>
           </div>
           <div class="update-buttons">
             <button id="tableOptimizationToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1076,7 +1065,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Скрыть чекбоксы ПК</span>
-            <span class="setting-desc update-status">«Посадка» и «Бронь»</span>
           </div>
           <div class="update-buttons">
             <button id="hideCheckboxesToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1086,7 +1074,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Скрыть комментарии ПК</span>
-            <span class="setting-desc update-status">Поля комментариев на карточках</span>
           </div>
           <div class="update-buttons">
             <button id="hideCommentsToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1096,7 +1083,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Скрыть «ПО для управления»</span>
-            <span class="setting-desc update-status">Кнопка скачивания remote control</span>
           </div>
           <div class="update-buttons">
             <button id="hideRemoteDownloadToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1106,7 +1092,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Автовход</span>
-            <span class="setting-desc update-status">Автовход на домены</span>
           </div>
           <div class="update-buttons">
             <button id="autoLoginToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
@@ -1149,7 +1134,6 @@
         <div class="setting-row update-section">
           <div class="setting-copy">
             <span class="setting-title update-title">Собственный WebSocket</span>
-            <span class="setting-desc update-status">Своё соединение · тех/разлок</span>
           </div>
           <div class="update-buttons">
             <button id="customWebSocketToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
