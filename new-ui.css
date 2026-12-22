@@ -2515,3 +2515,42 @@ form.pc a.lgs-lanvnc::before {
 form.pc .lgs-vnc-spacer {display:none !important}
 form.pc .lgs-lanvnc + .pc-telemetry,
 form.pc .lgs-vnc-spacer + .pc-telemetry {margin-top:0 !important}
+
+/* --- Шапка: один слой фона и кнопка поиска без «квадрата в квадрате» ---
+   Раньше .container-fluid (#1c1c1c) и .row (#212121) красились по-разному,
+   а кнопка .global-search-trigger сайта имела светлую рамку + свой тёмный фон. */
+html.lgs-new-ui .header > .container-fluid,
+html.lgs-new-ui #js-header > .container-fluid,
+html.lgs-new-ui .header > .container-fluid > .row,
+html.lgs-new-ui #js-header > .container-fluid > .row {
+  background: transparent !important;
+  background-color: transparent !important;
+}
+
+html.lgs-new-ui .header .global-search-trigger,
+html.lgs-new-ui .layout__header .global-search-trigger {
+  background: #3a3c42 !important;
+  background-color: #3a3c42 !important;
+  border: 0 !important;
+  border-radius: 5px !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: #f3f4f6 !important;
+}
+
+html.lgs-new-ui .header .global-search-trigger:hover,
+html.lgs-new-ui .layout__header .global-search-trigger:hover {
+  background: #464952 !important;
+  background-color: #464952 !important;
+}
+
+html.lgs-new-ui .header .global-search-trigger:focus-visible,
+html.lgs-new-ui .layout__header .global-search-trigger:focus-visible {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) !important;
+}
+
+html.lgs-new-ui .header .global-search-trigger kbd,
+html.lgs-new-ui .layout__header .global-search-trigger kbd {
+  background: transparent !important;
+  border-color: rgba(255, 255, 255, 0.28) !important;
+}
