@@ -6,7 +6,12 @@
   var statusEl = document.getElementById('status');
   if (token && userStr) {
     try {
-      var user = JSON.parse(decodeURIComponent(userStr));
+      var user;
+      try {
+        user = JSON.parse(userStr);
+      } catch (_) {
+        user = JSON.parse(decodeURIComponent(userStr));
+      }
       var payload = { wikiToken: token, wikiUser: user };
       if (msgtpToken) {
         payload.msgtpSessionToken = msgtpToken;
@@ -14,7 +19,10 @@
       chrome.storage.local.set(payload, function() {
         statusEl.textContent = 'Авторизация успешна! Закройте вкладку.';
         statusEl.className = 'success';
-        chrome.runtime.sendMessage({ type: 'LANSEARCH_AUTH_SUCCESS' });
+        try {
+          var p = chrome.runtime.sendMessage({ type: 'LANSEARCH_AUTH_SUCCESS' });
+          if (p && typeof p.catch === 'function') p.catch(function() {});
+        } catch (_) {}
         setTimeout(function() {
           chrome.tabs.getCurrent(function(tab) { if (tab && tab.id) chrome.tabs.remove(tab.id); });
         }, 1500);

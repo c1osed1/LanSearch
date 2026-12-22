@@ -31,13 +31,28 @@
         const U = window.LanSearchScripts;
         async function accounts() {
             const items = [];
+            const seen = new Set();
+            const pageSize = 100;
             for (let page = 1; page <= 1000; page++) {
-                const json = await U.masterApi(`/launcher-accounts/table?` + new URLSearchParams({ page: String(page), onpage: '100', for_export: '1' }));
+                const json = await U.masterApi(`/launcher-accounts/table?` + new URLSearchParams({ page: String(page), onpage: String(pageSize), for_export: '1' }));
                 const batch = Array.isArray(json.items) ? json.items : null;
                 if (!batch) throw new Error('Неожиданный формат списка игровых аккаунтов');
+                if (!batch.length) return items;
+                const rawLast = json.pagination?.last_page;
+                const last = rawLast !== null && rawLast !== undefined && String(rawLast).trim() !== '' ? Number(rawLast) : NaN;
+                const hasValidLast = Number.isFinite(last) && last >= 1;
+                let newInBatch = 0;
+                for (const item of batch) {
+                    const key = item && item.id != null && String(item.id).trim() !== '' ? 'id:' + String(item.id) : 'fp:' + JSON.stringify(item);
+                    if (!seen.has(key)) { seen.add(key); newInBatch++; }
+                }
+                if (!hasValidLast && newInBatch === 0) return items;
                 items.push(...batch);
-                const last = Number(json.pagination?.last_page);
-                if (!batch.length || (Number.isFinite(last) && page >= last)) return items;
+                if (hasValidLast) {
+                    if (page >= last) return items;
+                } else if (batch.length < pageSize) {
+                    return items;
+                }
             }
             throw new Error('Превышено ограничение числа страниц игровых аккаунтов');
         }

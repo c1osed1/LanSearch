@@ -58,7 +58,13 @@ class WikiAPI {
 
   getUser() {
     const userStr = localStorage.getItem('wikiUser');
-    return userStr ? JSON.parse(userStr) : null;
+    if (!userStr) return null;
+    try {
+      return JSON.parse(userStr);
+    } catch (e) {
+      localStorage.removeItem('wikiUser');
+      return null;
+    }
   }
 
   setUser(user) {
@@ -95,9 +101,14 @@ class WikiAPI {
 
     if (!response.ok) {
       if (response.status === 401) {
-        // Токен недействителен, очищаем данные
+        // Токен недействителен, очищаем данные везде (включая chrome.storage.local)
         this.setToken(null);
         this.setUser(null);
+        try {
+          if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+            chrome.storage.local.remove(['wikiToken', 'wikiUser']);
+          }
+        } catch (_) {}
         throw new Error('Сессия истекла. Пожалуйста, войдите снова.');
       }
       
@@ -147,9 +158,10 @@ class WikiAPI {
       // Создаем slug из имени файла
       const slug = filename
         .toLowerCase()
-        .replace(/[^\w\s-]/g, '')
+        .replace(/[^\p{L}\p{N}\s-]/gu, '')
         .replace(/\s+/g, '-')
         .replace(/-+/g, '-')
+        .replace(/^-+|-+$/g, '')
         .trim();
       return `${this.baseURL}/download/wiki/${fileId}-${slug}`;
     }
@@ -159,27 +171,46 @@ class WikiAPI {
   // Генерация команды cmd для файла
   generateCmdCommand(file) {
     const url = this.getWikiFileDownloadUrl(file.id, file.original_filename);
-    const fullUrl = url.startsWith('http') ? url : `${this.baseURL}${url}`;
-    const filename = file.original_filename;
-    return `cmd /c curl -L "${fullUrl}" -o "%TEMP%\\${filename}" && "%TEMP%\\${filename}"`;
+    const fullUrl = (url.startsWith('http') ? url : `${this.baseURL}${url}`).replace(/["&|%<>^\r\n]/g, '');
+    const safeFilename = String(file.original_filename || 'file')
+      .replace(/["&|%<>^\\/;\r\n\x00-\x1f]/g, '_')
+      .replace(/^\.+/, '')
+      .trim() || 'file';
+    return `cmd /c curl -L "${fullUrl}" -o "%TEMP%\\${safeFilename}" && "%TEMP%\\${safeFilename}"`;
   }
 
   // Скачивание файла
   async downloadFile(file) {
     const url = this.getWikiFileDownloadUrl(file.id, file.original_filename);
     const fullUrl = url.startsWith('http') ? url : `${this.baseURL}${url}`;
-    
-    // Добавляем токен в заголовки если есть
     const token = this.getToken();
     const headers = {};
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
 
-    // Открываем ссылку для скачивания
+    if (token) {
+      try {
+        const response = await fetch(fullUrl, { headers, credentials: 'include' });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const blob = await response.blob();
+        const blobUrl = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = blobUrl;
+        link.download = file.original_filename || 'download';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        return;
+      } catch (e) {
+        console.warn('Blob download fallback:', e);
+      }
+    }
+
     const link = document.createElement('a');
     link.href = fullUrl;
-    link.download = file.original_filename;
+    link.download = file.original_filename || 'download';
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);

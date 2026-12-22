@@ -1,5 +1,29 @@
 /* Современные стили для карты компьютеров клуба */
 
+/* Сетка карточек ПК: убираем перехлёст рядов и «зацеп» float при разной высоте карточек */
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: flex-start;
+  gap: 6px 4px;
+}
+
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left,
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"] {
+  float: none !important;
+  margin: 0 !important;
+  position: relative;
+  z-index: 1;
+}
+
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left:has(.dropdown-menu.show),
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left:has(.lan-search-dropdown.menu-open),
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"]:has(.dropdown-menu.show),
+html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"]:has(.lan-search-dropdown.menu-open) {
+  z-index: 1000 !important;
+}
+
 /* Основная карточка ПК */
 .lan-search-pc-card {
   background: #ffffff;
@@ -9,7 +33,15 @@
   padding: 0;
   max-width: 120px;
   width: 100px;
-  max-height: 350px;
+  height: auto;
+  max-height: none;
+}
+
+/* Телеметрия (линк / температуры) остаётся внутри карточки и не вылезает за границы */
+.lan-search-pc-card .pc-telemetry {
+  max-width: 100%;
+  box-sizing: border-box;
+  margin-top: 2px;
 }
 .game_acc{
   display: none;
@@ -111,22 +143,37 @@
   background: rgb(85 72 253 / 44%) !important;
 }
 
-/* Кнопки */
-.lan-search-pc-card .lan-search-btn {
+/* Кнопки: единый компактный размер для Тех.старт, Заблок., Разблок. и Управлять */
+.lan-search-pc-card .lan-search-btn,
+.lan-search-pc-card .lan-search-manage-btn {
   width: 100%;
-  padding: 3px 4px;
-  font-size: 9px;
+  padding: 2px 6px;
+  font-size: 11px;
   font-weight: 500;
-  border-radius: 3px;
+  line-height: 1.15;
+  border-radius: 4px;
   border: none;
-  margin-bottom: 2px;
+  margin: 2px 0;
   cursor: pointer;
   text-align: center;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  height: 20px;
+  gap: 4px;
+  height: 24px;
+  min-height: 24px;
+  box-sizing: border-box;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.lan-search-pc-card .lan-search-manage-btn i,
+.lan-search-pc-card .lan-search-manage-btn svg {
+  font-size: 10px;
+  line-height: 1;
+  margin: 0;
+  flex-shrink: 0;
 }
 
 

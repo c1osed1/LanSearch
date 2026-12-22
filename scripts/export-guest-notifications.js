@@ -3,8 +3,12 @@ window.LanSearchScripts.run('export-guest-notifications', async () => {
     if (!G) throw new Error('Обновите js/script-runner.js и scripts/guest-transfer-common.js');
     const refs = await G.notificationList(), rows = [], report = [];
     for (const ref of refs) {
+        if (U.isCancelled && U.isCancelled()) throw new Error('Остановлено пользователем');
         try { rows.push(await G.notification(ref)); }
-        catch (error) { report.push([ref.id, ref.label, ref.type, 'Пропущено', error.message]); }
+        catch (error) {
+            if ((U.isCancelled && U.isCancelled()) || error?.message === 'Остановлено пользователем') throw error;
+            report.push([ref.id, ref.label, ref.type, 'Пропущено', error.message]);
+        }
         U.notify(`Уведомления: обработано ${rows.length + report.length} из ${refs.length}.`);
     }
     U.downloadCSV(G.toCSV(G.notificationHeaders, rows), 'guest-notifications.csv');

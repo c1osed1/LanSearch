@@ -11,10 +11,31 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  const LAN_SEARCH_SUITABLE_HOSTS = [
+    'langame.com', 'langame.ru', 'langame.net', 'langame.org',
+    'cls.com', 'cls.ru', 'cls.net', 'cls.org', 'cls.expert',
+    'langamesoft.ru', 'langamesoftware.ru', 'langamecloud.ru',
+    'langamesftw.ru', 'langame-pr.ru', 'langamepro.ru',
+    'langame.global', 'langame-soft.ru', 'langame-server.ru',
+    'f5center.com'
+  ];
+
+  function isLanSearchSuitableUrl(url) {
+    try {
+      const u = new URL(url || '');
+      if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+      const h = u.hostname.toLowerCase();
+      if (isLanSearchExcludedUrl(url)) return false;
+      return LAN_SEARCH_SUITABLE_HOSTS.some((d) => h === d || h.endsWith('.' + d));
+    } catch (_) {
+      return false;
+    }
+  }
+
   function withActiveTab(fn) {
     if (typeof chrome === 'undefined' || !chrome.tabs) return;
     chrome.tabs.query({ active: true, currentWindow: true }, function(tabs) {
-      if (!tabs[0] || !tabs[0].id || isLanSearchExcludedUrl(tabs[0].url)) return;
+      if (!tabs[0] || !tabs[0].id || !isLanSearchSuitableUrl(tabs[0].url)) return;
       fn(tabs[0]);
     });
   }
@@ -61,6 +82,13 @@ document.addEventListener('DOMContentLoaded', function() {
   const hideCheckboxesToggle = document.getElementById('hideCheckboxesToggle');
   const hideCommentsToggle = document.getElementById('hideCommentsToggle');
   const hideRemoteDownloadToggle = document.getElementById('hideRemoteDownloadToggle');
+  const autoLoginToggle = document.getElementById('autoLoginToggle');
+  const autoLoginPanel = document.getElementById('autoLoginPanel');
+  const autoLoginUsernameInput = document.getElementById('autoLoginUsername');
+  const autoLoginPasswordInput = document.getElementById('autoLoginPassword');
+  const autoLoginSaveBtn = document.getElementById('autoLoginSaveBtn');
+  const autoLoginClearBtn = document.getElementById('autoLoginClearBtn');
+  const autoLoginStatus = document.getElementById('autoLoginStatus');
   const customWebSocketToggle = document.getElementById('customWebSocketToggle');
 
   async function syncAuthFromStorage() {
@@ -168,16 +196,21 @@ document.addEventListener('DOMContentLoaded', function() {
       try {
         user = await wikiAPI.getCurrentUser();
       } catch (e) {
-        user = { username: 'По токену', id: 0 };
+        wikiAPI.setToken(null);
+        wikiAPI.setUser(null);
+        showAuthError((e && e.message) ? e.message : 'Недействительный или просроченный токен.');
+        return;
       }
-      if (user) {
+      if (user && (user.username || user.id !== undefined)) {
         wikiAPI.setUser(user);
         if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
           chrome.storage.local.set({ wikiToken: token, wikiUser: user });
         }
         showMainContent(user);
       } else {
-        showAuthError('Не удалось получить данные пользователя. Токен сохранён.');
+        wikiAPI.setToken(null);
+        wikiAPI.setUser(null);
+        showAuthError('Не удалось проверить токен. Вход отменён.');
       }
     });
   }
@@ -250,7 +283,7 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (error) {
       favoritesList.innerHTML = `
         <div class="empty-favorites">
-          <div style="color: #dc3545;">Ошибка загрузки: ${error.message}</div>
+          <div style="color: #dc3545;">Ошибка загрузки: ${escapeHtml(error.message)}</div>
         </div>
       `;
     }
@@ -356,7 +389,7 @@ document.addEventListener('DOMContentLoaded', function() {
     } catch (error) {
       searchResultsList.innerHTML = `
         <div class="empty-favorites">
-          <div style="color: #dc3545;">Ошибка загрузки: ${error.message}</div>
+          <div style="color: #dc3545;">Ошибка загрузки: ${escapeHtml(error.message)}</div>
         </div>
       `;
     }
@@ -444,6 +477,7 @@ async function initScripts() {
     initHideCheckboxes();
     initHideComments();
     initHideRemoteDownload();
+    initAutoLogin();
     initCustomWebSocket();
   }
 
@@ -637,21 +671,16 @@ async function initScripts() {
   function initPCStyles() {
     try {
       const localStyles = localStorage.getItem('lanSearchPCStyles');
-      if (localStyles !== null) {
-        pcStylesEnabled = localStyles === 'true';
-        setPCStylesState(pcStylesEnabled);
-        return;
-      }
-      
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
         chrome.storage.sync.get(['pcStyles'], function(result) {
-          pcStylesEnabled = result.pcStyles || false;
+          const hasSync = result && result.pcStyles !== undefined;
+          pcStylesEnabled = hasSync ? !!result.pcStyles : (localStyles === 'true');
           setPCStylesState(pcStylesEnabled);
-          localStorage.setItem('lanSearchPCStyles', pcStylesEnabled.toString());
+          try { localStorage.setItem('lanSearchPCStyles', pcStylesEnabled.toString()); } catch (_) {}
         });
       } else {
-        pcStylesEnabled = false;
-        setPCStylesState(false);
+        pcStylesEnabled = localStyles === 'true';
+        setPCStylesState(pcStylesEnabled);
       }
     } catch (e) {
       pcStylesEnabled = false;
@@ -688,22 +717,40 @@ async function initScripts() {
 
   pcStylesToggle.addEventListener('click', togglePCStyles);
 
+  const lanVncToggle=document.getElementById('lanVncToggle');
+  chrome.storage.sync.get({lanVncButton:true},data=>{
+    setSwitchState(lanVncToggle,data?.lanVncButton!==false);
+    lanVncToggle.disabled=false;
+  });
+  lanVncToggle.addEventListener('click',()=>{
+    const value=lanVncToggle.getAttribute('aria-checked')!=='true';
+    lanVncToggle.disabled=true;
+    chrome.storage.sync.set({lanVncButton:value},()=>{
+      if(!chrome.runtime.lastError)setSwitchState(lanVncToggle,value);
+      lanVncToggle.disabled=false;
+    });
+  });
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='sync' && changes.lanVncButton)setSwitchState(lanVncToggle,changes.lanVncButton.newValue!==false);
+  });
+
   // Оптимизация таблиц
   let tableOptimizationEnabled = false;
   
   function initTableOptimization() {
     try {
       const localOptimization = localStorage.getItem('lanSearchTableOptimization');
-      if (localOptimization !== null) {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.get(['tableOptimization'], function(result) {
+          const hasSync = result && result.tableOptimization !== undefined;
+          tableOptimizationEnabled = hasSync ? !!result.tableOptimization : (localOptimization === 'true');
+          setTableOptimizationState(tableOptimizationEnabled);
+          try { localStorage.setItem('lanSearchTableOptimization', tableOptimizationEnabled.toString()); } catch (_) {}
+        });
+      } else {
         tableOptimizationEnabled = localOptimization === 'true';
         setTableOptimizationState(tableOptimizationEnabled);
-        return;
       }
-      
-      chrome.storage.sync.get(['tableOptimization'], function(result) {
-        tableOptimizationEnabled = result.tableOptimization || false;
-        setTableOptimizationState(tableOptimizationEnabled);
-      });
     } catch (error) {
       tableOptimizationEnabled = false;
       setTableOptimizationState(false);
@@ -743,21 +790,20 @@ async function initScripts() {
   function initHideCheckboxes() {
     try {
       const localHideCheckboxes = localStorage.getItem('lanSearchHideCheckboxes');
-      if (localHideCheckboxes !== null) {
-        hideCheckboxesEnabled = localHideCheckboxes === 'true';
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.get(['hideCheckboxes'], function(result) {
+          const missing = !result || result.hideCheckboxes === undefined;
+          hideCheckboxesEnabled = missing ? (localHideCheckboxes !== null ? localHideCheckboxes === 'true' : true) : !!result.hideCheckboxes;
+          setHideCheckboxesState(hideCheckboxesEnabled);
+          if (missing) {
+            try { chrome.storage.sync.set({ hideCheckboxes: hideCheckboxesEnabled }); } catch (_) {}
+          }
+          try { localStorage.setItem('lanSearchHideCheckboxes', hideCheckboxesEnabled.toString()); } catch (_) {}
+        });
+      } else {
+        hideCheckboxesEnabled = localHideCheckboxes !== null ? localHideCheckboxes === 'true' : true;
         setHideCheckboxesState(hideCheckboxesEnabled);
-        return;
       }
-      
-      chrome.storage.sync.get(['hideCheckboxes'], function(result) {
-        const missing = !result || result.hideCheckboxes === undefined;
-        hideCheckboxesEnabled = missing ? true : !!result.hideCheckboxes;
-        setHideCheckboxesState(hideCheckboxesEnabled);
-        if (missing) {
-          try { chrome.storage.sync.set({ hideCheckboxes: true }); } catch (_) {}
-          try { localStorage.setItem('lanSearchHideCheckboxes', 'true'); } catch (_) {}
-        }
-      });
     } catch (error) {
       hideCheckboxesEnabled = true;
       setHideCheckboxesState(true);
@@ -797,21 +843,20 @@ async function initScripts() {
   function initHideComments() {
     try {
       const localHideComments = localStorage.getItem('lanSearchHideComments');
-      if (localHideComments !== null) {
-        hideCommentsEnabled = localHideComments === 'true';
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.get(['hideComments'], function(result) {
+          const missing = !result || result.hideComments === undefined;
+          hideCommentsEnabled = missing ? (localHideComments !== null ? localHideComments === 'true' : true) : !!result.hideComments;
+          setHideCommentsState(hideCommentsEnabled);
+          if (missing) {
+            try { chrome.storage.sync.set({ hideComments: hideCommentsEnabled }); } catch (_) {}
+          }
+          try { localStorage.setItem('lanSearchHideComments', hideCommentsEnabled.toString()); } catch (_) {}
+        });
+      } else {
+        hideCommentsEnabled = localHideComments !== null ? localHideComments === 'true' : true;
         setHideCommentsState(hideCommentsEnabled);
-        return;
       }
-      
-      chrome.storage.sync.get(['hideComments'], function(result) {
-        const missing = !result || result.hideComments === undefined;
-        hideCommentsEnabled = missing ? true : !!result.hideComments;
-        setHideCommentsState(hideCommentsEnabled);
-        if (missing) {
-          try { chrome.storage.sync.set({ hideComments: true }); } catch (_) {}
-          try { localStorage.setItem('lanSearchHideComments', 'true'); } catch (_) {}
-        }
-      });
     } catch (error) {
       hideCommentsEnabled = true;
       setHideCommentsState(true);
@@ -852,20 +897,20 @@ async function initScripts() {
     if (!hideRemoteDownloadToggle) return;
     try {
       const local = localStorage.getItem('lanSearchHideRemoteDownload');
-      if (local !== null) {
-        hideRemoteDownloadEnabled = local === 'true';
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.get(['hideRemoteDownload'], function(result) {
+          const missing = !result || result.hideRemoteDownload === undefined;
+          hideRemoteDownloadEnabled = missing ? (local !== null ? local === 'true' : true) : !!result.hideRemoteDownload;
+          setHideRemoteDownloadState(hideRemoteDownloadEnabled);
+          if (missing) {
+            try { chrome.storage.sync.set({ hideRemoteDownload: hideRemoteDownloadEnabled }); } catch (_) {}
+          }
+          try { localStorage.setItem('lanSearchHideRemoteDownload', hideRemoteDownloadEnabled.toString()); } catch (_) {}
+        });
+      } else {
+        hideRemoteDownloadEnabled = local !== null ? local === 'true' : true;
         setHideRemoteDownloadState(hideRemoteDownloadEnabled);
-        return;
       }
-      chrome.storage.sync.get(['hideRemoteDownload'], function(result) {
-        const missing = !result || result.hideRemoteDownload === undefined;
-        hideRemoteDownloadEnabled = missing ? true : !!result.hideRemoteDownload;
-        setHideRemoteDownloadState(hideRemoteDownloadEnabled);
-        if (missing) {
-          try { chrome.storage.sync.set({ hideRemoteDownload: true }); } catch (_) {}
-          try { localStorage.setItem('lanSearchHideRemoteDownload', 'true'); } catch (_) {}
-        }
-      });
     } catch (error) {
       hideRemoteDownloadEnabled = true;
       setHideRemoteDownloadState(true);
@@ -903,22 +948,173 @@ async function initScripts() {
     hideRemoteDownloadToggle.addEventListener('click', toggleHideRemoteDownload);
   }
 
+  // Автовход на домены (строго локально в chrome.storage.local)
+  let autoLoginEnabled = false;
+  let autoLoginHasSavedCreds = false;
+
+  function setAutoLoginStatus(message, type) {
+    if (!autoLoginStatus) return;
+    autoLoginStatus.textContent = message || '';
+    autoLoginStatus.classList.remove('is-success', 'is-error');
+    if (type === 'success') autoLoginStatus.classList.add('is-success');
+    if (type === 'error') autoLoginStatus.classList.add('is-error');
+  }
+
+  function setAutoLoginState(enabled) {
+    if (!autoLoginToggle) return;
+    autoLoginToggle.textContent = enabled ? 'Включен' : 'Выключен';
+    autoLoginToggle.classList.toggle('enabled', enabled);
+    autoLoginToggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+    if (autoLoginPanel) {
+      autoLoginPanel.hidden = !enabled;
+    }
+  }
+
+  function updateAutoLoginClearButton() {
+    if (!autoLoginClearBtn) return;
+    autoLoginClearBtn.hidden = !autoLoginHasSavedCreds;
+  }
+
+  function initAutoLogin() {
+    if (!autoLoginToggle) return;
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
+      autoLoginEnabled = false;
+      autoLoginHasSavedCreds = false;
+      setAutoLoginState(false);
+      updateAutoLoginClearButton();
+      return;
+    }
+    try {
+      chrome.storage.local.get(['autoLoginEnabled', 'autoLoginUsername', 'autoLoginPassword'], function(result) {
+        const data = result || {};
+        const savedUser = typeof data.autoLoginUsername === 'string' ? data.autoLoginUsername : '';
+        const savedPass = typeof data.autoLoginPassword === 'string' ? data.autoLoginPassword : '';
+        autoLoginEnabled = !!data.autoLoginEnabled;
+        autoLoginHasSavedCreds = !!(savedUser && savedPass);
+        if (autoLoginUsernameInput) autoLoginUsernameInput.value = savedUser;
+        if (autoLoginPasswordInput) autoLoginPasswordInput.value = savedPass;
+        setAutoLoginState(autoLoginEnabled);
+        updateAutoLoginClearButton();
+        if (autoLoginEnabled) {
+          if (autoLoginHasSavedCreds) {
+            setAutoLoginStatus('Данные сохранены локально на этом ПК', '');
+          } else {
+            setAutoLoginStatus('Введите логин и пароль и нажмите «Сохранить»', '');
+          }
+        } else {
+          setAutoLoginStatus('', '');
+        }
+      });
+    } catch (_) {
+      autoLoginEnabled = false;
+      setAutoLoginState(false);
+    }
+  }
+
+  function toggleAutoLogin() {
+    autoLoginEnabled = !autoLoginEnabled;
+    setAutoLoginState(autoLoginEnabled);
+    if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+      try {
+        chrome.storage.local.set({ autoLoginEnabled: autoLoginEnabled });
+      } catch (_) {}
+    }
+    if (autoLoginEnabled) {
+      if (autoLoginHasSavedCreds) {
+        setAutoLoginStatus('Данные сохранены локально на этом ПК', '');
+      } else {
+        setAutoLoginStatus('Введите логин и пароль и нажмите «Сохранить»', '');
+        if (autoLoginUsernameInput) autoLoginUsernameInput.focus();
+      }
+    } else {
+      setAutoLoginStatus('', '');
+    }
+  }
+
+  function saveAutoLoginCredentials() {
+    if (!autoLoginUsernameInput || !autoLoginPasswordInput) return;
+    const username = autoLoginUsernameInput.value.trim();
+    const password = autoLoginPasswordInput.value;
+    if (!username || !password) {
+      setAutoLoginStatus('Укажите логин и пароль', 'error');
+      if (!username) {
+        autoLoginUsernameInput.focus();
+      } else {
+        autoLoginPasswordInput.focus();
+      }
+      return;
+    }
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) {
+      setAutoLoginStatus('Локальное хранилище недоступно', 'error');
+      return;
+    }
+    try {
+      chrome.storage.local.set({
+        autoLoginEnabled: true,
+        autoLoginUsername: username,
+        autoLoginPassword: password
+      }, function() {
+        autoLoginEnabled = true;
+        autoLoginHasSavedCreds = true;
+        setAutoLoginState(true);
+        updateAutoLoginClearButton();
+        setAutoLoginStatus('Сохранено локально на этом ПК', 'success');
+      });
+    } catch (_) {
+      setAutoLoginStatus('Не удалось сохранить данные', 'error');
+    }
+  }
+
+  function clearAutoLoginCredentials() {
+    if (typeof chrome === 'undefined' || !chrome.storage || !chrome.storage.local) return;
+    try {
+      chrome.storage.local.remove(['autoLoginUsername', 'autoLoginPassword'], function() {
+        autoLoginHasSavedCreds = false;
+        if (autoLoginUsernameInput) autoLoginUsernameInput.value = '';
+        if (autoLoginPasswordInput) autoLoginPasswordInput.value = '';
+        updateAutoLoginClearButton();
+        setAutoLoginStatus('Локальные данные удалены', '');
+      });
+    } catch (_) {}
+  }
+
+  if (autoLoginToggle) {
+    autoLoginToggle.addEventListener('click', toggleAutoLogin);
+  }
+  if (autoLoginSaveBtn) {
+    autoLoginSaveBtn.addEventListener('click', saveAutoLoginCredentials);
+  }
+  if (autoLoginClearBtn) {
+    autoLoginClearBtn.addEventListener('click', clearAutoLoginCredentials);
+  }
+  if (autoLoginUsernameInput) {
+    autoLoginUsernameInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') saveAutoLoginCredentials();
+    });
+  }
+  if (autoLoginPasswordInput) {
+    autoLoginPasswordInput.addEventListener('keydown', function(e) {
+      if (e.key === 'Enter') saveAutoLoginCredentials();
+    });
+  }
+
   // WebSocket
   let customWebSocketEnabled = false;
   
   function initCustomWebSocket() {
     try {
       const localWebSocket = localStorage.getItem('lanSearchCustomWebSocket');
-      if (localWebSocket !== null) {
+      if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+        chrome.storage.sync.get(['customWebSocket'], function(result) {
+          const hasSync = result && result.customWebSocket !== undefined;
+          customWebSocketEnabled = hasSync ? !!result.customWebSocket : (localWebSocket === 'true');
+          setCustomWebSocketState(customWebSocketEnabled);
+          try { localStorage.setItem('lanSearchCustomWebSocket', customWebSocketEnabled.toString()); } catch (_) {}
+        });
+      } else {
         customWebSocketEnabled = localWebSocket === 'true';
         setCustomWebSocketState(customWebSocketEnabled);
-        return;
       }
-      
-      chrome.storage.sync.get(['customWebSocket'], function(result) {
-        customWebSocketEnabled = result.customWebSocket || false;
-        setCustomWebSocketState(customWebSocketEnabled);
-      });
     } catch (error) {
       customWebSocketEnabled = false;
       setCustomWebSocketState(false);
@@ -963,92 +1159,45 @@ async function initScripts() {
 
   customWebSocketToggle.addEventListener('click', toggleCustomWebSocket);
 
-  // Проверка обновлений
-  async function checkForUpdates() {
-    try {
-      checkUpdateBtn.disabled = true;
-      checkUpdateBtn.textContent = 'Проверяю...';
-      updateStatus.textContent = 'Проверяем наличие обновлений...';
-      
-      const manifest = chrome.runtime.getManifest();
-      const currentVersion = manifest.version;
-      
-      const response = await fetch('https://api.github.com/repos/c1osed1/LanSearch/commits?per_page=1');
-      
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      
-      const commits = await response.json();
-      
-      if (commits.length === 0) {
-        updateStatus.textContent = 'Не удалось получить информацию о коммитах';
-        return;
-      }
-      
-      const latestCommit = commits[0];
-      const latestCommitSha = latestCommit.sha.substring(0, 7);
-      const commitDate = new Date(latestCommit.commit.author.date);
-      const commitMessage = latestCommit.commit.message.split('\n')[0];
-      
-      const formatDate = (dateString) => {
-        const date = new Date(dateString);
-        return date.toLocaleDateString('ru-RU', {
-          day: '2-digit',
-          month: '2-digit',
-          year: 'numeric',
-          hour: '2-digit',
-          minute: '2-digit'
+  // The worker is the single source of version information.
+  async function checkForUpdates(){
+    checkUpdateBtn.disabled=true;
+    checkUpdateBtn.textContent='Проверяю...';
+    updateStatus.textContent='Проверяем наличие обновлений...';
+    const current=chrome.runtime.getManifest().version;
+    const line=(value)=>{
+      const el=document.createElement('div');el.style.marginBottom='6px';el.textContent=value;updateStatus.appendChild(el);
+    };
+    try{
+      const result=await new Promise((resolve,reject)=>{
+        chrome.runtime.sendMessage({type:'lgsCheckUpdates'},response=>{
+          const err=chrome.runtime.lastError;
+          if(err)reject(Error(err.message));else if(!response)reject(Error('Нет ответа фонового модуля.'));else resolve(response);
         });
-      };
-      
-      updateStatus.innerHTML = `
-        <div style="margin-bottom: 8px;">
-          <strong>Последняя проверка:</strong> ${formatDate(new Date())}
-        </div>
-        <div style="margin-bottom: 8px;">
-          <strong>Последнее обновление на GitHub:</strong><br>
-          ${formatDate(commitDate)} (${latestCommitSha})
-        </div>
-        <div style="margin-bottom: 8px;">
-          <strong>Сообщение коммита:</strong><br>
-          ${escapeHtml(commitMessage)}
-        </div>
-        <div style="margin-bottom: 8px; font-weight: 600;">
-          ✅ У вас последняя версия: ${currentVersion}
-        </div>
-        <button id="downloadUpdateBtn" style="padding: 6px 12px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; width: 100%;">
-          Скачать обновление
-        </button>
-      `;
-      
-      const downloadBtn = document.getElementById('downloadUpdateBtn');
-      if (downloadBtn) {
-        downloadBtn.addEventListener('click', () => {
-          chrome.tabs.create({ url: 'https://github.com/c1osed1/LanSearch/archive/refs/heads/main.zip' });
-        });
+      });
+      updateStatus.textContent='';
+      line('Локальная версия расширения: '+current);
+      if(result.ok){
+        line('Версия исходного проекта: '+result.version);
+        line('Проверено: '+new Date(result.checkedAt).toLocaleString('ru-RU'));
+        line('База этой сборки: '+result.baseVersion);
+        const a=result.version.split('.').map(Number),b=result.baseVersion.split('.').map(Number);
+        let cmp=0;for(let i=0;i<Math.max(a.length,b.length);i++){if((a[i]||0)!==(b[i]||0)){cmp=(a[i]||0)>(b[i]||0)?1:-1;break;}}
+        line(cmp>0?'В исходном проекте есть обновление. Сборка LanVNC обновляется отдельно.':'Новых версий исходного проекта нет.');
+      }else{
+        line('Не удалось проверить версию. GitHub временно недоступен.');
+        if(result.last){line('Последняя подтверждённая версия: '+result.last.version);line('Проверено: '+new Date(result.last.checkedAt).toLocaleString('ru-RU'));}
+        if(result.error)line(result.error);
       }
-      
-    } catch (error) {
-      console.error('Ошибка проверки обновлений:', error);
-      updateStatus.innerHTML = `
-        <div style="margin-bottom: 8px; color: #dc3545;">
-          Ошибка проверки обновлений: ${escapeHtml(error.message)}
-        </div>
-        <button id="downloadUpdateBtn" style="padding: 6px 12px; background: #dc3545; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 11px; width: 100%;">
-          Скачать обновление
-        </button>
-      `;
-      
-      const downloadBtn = document.getElementById('downloadUpdateBtn');
-      if (downloadBtn) {
-        downloadBtn.addEventListener('click', () => {
-          chrome.tabs.create({ url: 'https://github.com/c1osed1/LanSearch/archive/refs/heads/main.zip' });
-        });
-      }
-    } finally {
-      checkUpdateBtn.disabled = false;
-      checkUpdateBtn.textContent = 'Проверить';
+    }catch(e){
+      updateStatus.textContent='Не удалось выполнить проверку. Перезагрузите расширение и попробуйте снова.';
+    }finally{
+      const download=document.createElement('button');
+      download.type='button';download.textContent='Открыть исходный проект';
+      download.style.cssText='padding:6px 12px;background:#dc3545;color:white;border:0;border-radius:4px;cursor:pointer;font-size:11px;width:100%';
+      download.addEventListener('click',()=>chrome.tabs.create({url:'https://github.com/c1osed1/LanSearch'}));
+      updateStatus.appendChild(download);
+      checkUpdateBtn.disabled=false;checkUpdateBtn.textContent='Проверить';
     }
   }
 
@@ -1060,32 +1209,26 @@ async function initScripts() {
   function initTheme() {
     try {
       const localTheme = localStorage.getItem('lanSearchTheme');
-      if (localTheme) {
-        currentTheme = localTheme;
-        setThemeButton(localTheme);
-        return;
-      }
-      
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
         chrome.storage.sync.get(['theme'], function(result) {
           try {
             const missing = !result || result.theme === undefined;
-            currentTheme = missing ? 'dark' : result.theme;
+            currentTheme = missing ? (localTheme || 'dark') : result.theme;
             setThemeButton(currentTheme);
             if (missing) {
-              try { chrome.storage.sync.set({ theme: 'dark' }); } catch (_) {}
+              try { chrome.storage.sync.set({ theme: currentTheme }); } catch (_) {}
             }
             try {
               localStorage.setItem('lanSearchTheme', currentTheme);
             } catch (e) {}
           } catch (e) {
-            currentTheme = 'dark';
-            setThemeButton('dark');
+            currentTheme = localTheme || 'dark';
+            setThemeButton(currentTheme);
           }
         });
       } else {
-        currentTheme = 'dark';
-        setThemeButton('dark');
+        currentTheme = localTheme || 'dark';
+        setThemeButton(currentTheme);
       }
     } catch (e) {
       currentTheme = 'dark';
@@ -1116,10 +1259,10 @@ async function initScripts() {
     try {
       if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
         chrome.storage.sync.set({ theme: newTheme }, function() {
-          // Применяем тему на всех открытых вкладках
+          // Применяем тему только на открытых вкладках Langame/CLS/F5Center
           chrome.tabs.query({}, function(tabs) {
             tabs.forEach(tab => {
-              if (!tab.id || isLanSearchExcludedUrl(tab.url)) return;
+              if (!tab.id || !isLanSearchSuitableUrl(tab.url)) return;
               chrome.scripting.executeScript({
                 target: { tabId: tab.id },
                 func: (theme) => {

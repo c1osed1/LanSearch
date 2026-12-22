@@ -67,7 +67,8 @@
         }
       }
 
-      const cells = document.querySelectorAll(`.cell[onclick*="editTimePeriod(${periodId}"]`);
+      const periodPattern = new RegExp('editTimePeriod\\(\\s*' + String(periodId).replace(/[.*+?^${}()|[\]\\]/g, '\\      const cells = document.querySelectorAll(`.cell[onclick*="editTimePeriod(${periodId}"]`);') + '\\s*[,)]');
+      const cells = Array.from(document.querySelectorAll('.cell[onclick*="editTimePeriod("]')).filter(c => periodPattern.test(c.getAttribute('onclick') || ''));
       let cell = null;
 
       for (const c of cells) {
@@ -89,6 +90,7 @@
 
       let modalData = null;
       let resolved = false;
+      let handlingShown = false;
 
       const modal = document.querySelector('#editTimePeriodModal');
       if (!modal) {
@@ -133,7 +135,13 @@
       };
 
       const onModalShown = () => {
-        if (resolved) return;
+        if (resolved || handlingShown) return;
+        handlingShown = true;
+        clearInterval(checkInterval);
+        modal.removeEventListener('shown.bs.modal', modalShownHandler);
+        if (typeof $ !== 'undefined' && $.fn.modal) {
+          $(modal).off('shown.bs.modal', modalShownHandler);
+        }
         
         let attempts = 0;
         const maxAttempts = 50; // Увеличиваем количество попыток
@@ -438,18 +446,25 @@
       // Используем сохраненное количество групп дней для этого периода
       const groupIdsCount = row.group_ids_count || 1;
       
+      const escapeCsvCell = (val) => {
+        const str = val === null || val === undefined ? '' : String(val);
+        if (/[",;\r\n]/.test(str)) {
+          return '"' + str.replace(/"/g, '""') + '"';
+        }
+        return str;
+      };
       const values = [
-        row.club_id || '',
-        row.zone_id || '',
-        `"${(row.club_name || '').replace(/"/g, '""')}"`,
-        `"${(row.zone_name || '').replace(/"/g, '""')}"`,
-        row.time_from || '',
-        row.time_to || '',
-        row.visible_time_from || '',
-        row.visible_time_to || '',
-        row.price || '',
-        row.group_ids || '',
-        groupIdsCount
+        escapeCsvCell(row.club_id ?? ''),
+        escapeCsvCell(row.zone_id ?? ''),
+        `"${String(row.club_name ?? '').replace(/"/g, '""')}"`,
+        `"${String(row.zone_name ?? '').replace(/"/g, '""')}"`,
+        escapeCsvCell(row.time_from ?? ''),
+        escapeCsvCell(row.time_to ?? ''),
+        escapeCsvCell(row.visible_time_from ?? ''),
+        escapeCsvCell(row.visible_time_to ?? ''),
+        escapeCsvCell(row.price ?? ''),
+        escapeCsvCell(row.group_ids ?? ''),
+        escapeCsvCell(groupIdsCount)
       ];
       csv += values.join(',') + '\n';
     });
@@ -465,6 +480,7 @@
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   // Парсинг CSV
@@ -474,10 +490,24 @@
       csvText = csvText.slice(1);
     }
     
-    const lines = csvText.split('\n').filter(line => line.trim());
+    const lines = csvText.replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n').filter(line => line.trim());
     if (lines.length < 2) return null;
+
+    // Определяем разделитель по заголовку (; для русского Excel или ,)
+    const countUnquoted = (line, delim) => {
+      let c = 0, q = false;
+      for (let i = 0; i < line.length; i++) {
+        if (line[i] === '"') {
+          if (q && line[i + 1] === '"') { i++; } else { q = !q; }
+        } else if (line[i] === delim && !q) {
+          c++;
+        }
+      }
+      return c;
+    };
+    const delimiter = countUnquoted(lines[0], ';') >= countUnquoted(lines[0], ',') && countUnquoted(lines[0], ';') > 0 ? ';' : ',';
     
-    // Парсим заголовки
+    // Парсим заголовки и строки с поддержкой кавычек
     const parseCSVLine = (line) => {
       const values = [];
       let currentValue = '';
@@ -493,14 +523,14 @@
           } else {
             inQuotes = !inQuotes;
           }
-        } else if (char === ',' && !inQuotes) {
-          values.push(currentValue.trim().replace(/^"|"$/g, ''));
+        } else if (char === delimiter && !inQuotes) {
+          values.push(currentValue.trim());
           currentValue = '';
         } else {
           currentValue += char;
         }
       }
-      values.push(currentValue.trim().replace(/^"|"$/g, ''));
+      values.push(currentValue.trim());
       
       return values;
     };

@@ -9,10 +9,15 @@
         return text;
     };
     function token() {
+        const metaToken = document.querySelector('meta[name="MASTER_TOKEN"]')?.content?.trim();
+        if (metaToken) return metaToken;
         const cookies = document.cookie.split(';').map(part => part.trim());
         for (const name of ['token_master_api', 'token']) {
             const part = cookies.find(value => value.startsWith(name + '='));
-            if (part) return decodeURIComponent(part.slice(name.length + 1));
+            if (part) {
+                const raw = part.slice(name.length + 1);
+                try { return decodeURIComponent(raw); } catch { return raw; }
+            }
         }
         const value = localStorage.getItem('token_master_api') || localStorage.getItem('token');
         if (!value) throw new Error('На странице клуба не найден токен Master API');
@@ -35,13 +40,30 @@
         const U = window.LanSearchScripts;
         async function items(path) {
             const result = [];
+            const seen = new Set();
+            const pageSize = 100;
             for (let page = 1; page <= 1000; page++) {
-                const json = await U.masterApi(path + (path.includes('?') ? '&' : '?') + `page=${page}&onpage=100`);
+                const json = await U.masterApi(path + (path.includes('?') ? '&' : '?') + `page=${page}&onpage=${pageSize}`);
                 const batch = Array.isArray(json.items) ? json.items : null;
                 if (!batch) throw new Error(`Неожиданный формат справочника ${path}`);
+                if (!batch.length) return result;
+                const rawLast = json.pagination?.last_page;
+                const last = rawLast !== null && rawLast !== undefined && String(rawLast).trim() !== '' ? Number(rawLast) : NaN;
+                const hasValidLast = Number.isFinite(last) && last >= 1;
+                let newInBatch = 0;
+                for (const item of batch) {
+                    const key = item && item.id != null && String(item.id).trim() !== ''
+                        ? 'id:' + String(item.id)
+                        : (item && item.key != null && String(item.key).trim() !== '' ? 'key:' + String(item.key) : 'fp:' + JSON.stringify(item));
+                    if (!seen.has(key)) { seen.add(key); newInBatch++; }
+                }
+                if (!hasValidLast && newInBatch === 0) return result;
                 result.push(...batch);
-                const last = Number(json.pagination?.last_page);
-                if (!batch.length || !Number.isFinite(last) || page >= last) return result;
+                if (hasValidLast) {
+                    if (page >= last) return result;
+                } else if (batch.length < pageSize) {
+                    return result;
+                }
             }
             throw new Error(`Превышено ограничение страниц справочника ${path}`);
         }

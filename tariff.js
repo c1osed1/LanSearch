@@ -50,7 +50,9 @@
 
     const id = parseInt(match[1]);
     const priceText = cell.textContent.trim();
-    const price = parseFloat(priceText) || parseFloat(match[2]) || null;
+    const parsedText = parseFloat(priceText);
+    const parsedMatch = match[2] !== undefined ? parseFloat(match[2]) : NaN;
+    const price = Number.isFinite(parsedText) ? parsedText : (Number.isFinite(parsedMatch) ? parsedMatch : null);
 
 
     const wrapper = cell.closest('.time-ruler-wrapper');
@@ -111,7 +113,8 @@
 
     
 
-    const cell = document.querySelector(`.cell[onclick*="editTimePeriod(${periodId}"]`);
+    const periodPattern = new RegExp('editTimePeriod\\(\\s*' + String(periodId).replace(/[.*+?^${}()|[\]\\]/g, '\\    const cell = document.querySelector(`.cell[onclick*="editTimePeriod(${periodId}"]`);') + '\\s*[,)]');
+    const cell = Array.from(document.querySelectorAll('.cell[onclick*="editTimePeriod("]')).find(c => periodPattern.test(c.getAttribute('onclick') || '')) || null;
     if (!cell) return null;
 
     const cellData = extractCellData(cell);
@@ -123,52 +126,6 @@
     return cellData;
   }
 
-
-  async function updatePrice(periodData, newPrice, typeGroupId) {
-    const url = '/tariff/crud.php';
-    
-
-
-
-    
-
-
-
-    
-
-
-    const formData = new URLSearchParams({
-      action: 'edit_time_period',
-      type_group_id: typeGroupId,
-      id: periodData.id,
-      club_id: periodData.clubId || '',
-      zone_id: periodData.zoneId || '',
-      time_from: '00:00', // Нужно получить из реальных данных
-      time_to: '23:59',   // Нужно получить из реальных данных
-      visible_time_from: '00:00', // Нужно получить из реальных данных
-      visible_time_to: '23:59',  // Нужно получить из реальных данных
-      price: newPrice,
-      reactive: '1'
-    });
-
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
-          'X-Requested-With': 'XMLHttpRequest'
-        },
-        credentials: 'include',
-        body: formData.toString()
-      });
-
-      const result = await response.json();
-      return result;
-    } catch (error) {
-      console.error('Ошибка при обновлении цены:', error);
-      return { code: -1, error: error.message };
-    }
-  }
 
   // Полностью закрываем и очищаем модальное окно
   function closeModalCompletely(modal) {
@@ -239,7 +196,8 @@
         }
       }
 
-      const cells = document.querySelectorAll(`.cell[onclick*="editTimePeriod(${periodId}"]`);
+      const periodPattern = new RegExp('editTimePeriod\\(\\s*' + String(periodId).replace(/[.*+?^${}()|[\]\\]/g, '\\      const cells = document.querySelectorAll(`.cell[onclick*="editTimePeriod(${periodId}"]`);') + '\\s*[,)]');
+      const cells = Array.from(document.querySelectorAll('.cell[onclick*="editTimePeriod("]')).filter(c => periodPattern.test(c.getAttribute('onclick') || ''));
       let cell = null;
 
       // Ищем ячейку, где цена передается как параметр (первая таблица)
@@ -263,6 +221,7 @@
 
       let modalData = null;
       let resolved = false;
+      let handlingShown = false;
 
       const modal = document.querySelector('#editTimePeriodModal');
       if (!modal) {
@@ -276,6 +235,10 @@
           const idValue = form.querySelector('input[name="id"]')?.value;
 
           if (idValue == periodId) {
+            const groupSelect = form.querySelector('select[name="group_ids[]"]');
+            const selectedGroupIds = groupSelect
+              ? Array.from(groupSelect.selectedOptions || []).map(opt => opt.value).filter(Boolean)
+              : [];
             const data = {
               id: idValue,
               club_id: form.querySelector('input[name="club_id"]')?.value,
@@ -285,7 +248,8 @@
               visible_time_from: form.querySelector('input[name="visible_time_from"]')?.value,
               visible_time_to: form.querySelector('input[name="visible_time_to"]')?.value,
               price: form.querySelector('input[name="price"]')?.value,
-              type_group_id: form.querySelector('input[name="type_group_id"]')?.value
+              type_group_id: form.querySelector('input[name="type_group_id"]')?.value,
+              group_ids: selectedGroupIds
             };
             
 
@@ -298,7 +262,13 @@
       };
 
       const onModalShown = () => {
-        if (resolved) return;
+        if (resolved || handlingShown) return;
+        handlingShown = true;
+        clearInterval(checkInterval);
+        modal.removeEventListener('shown.bs.modal', modalShownHandler);
+        if (typeof $ !== 'undefined' && $.fn.modal) {
+          $(modal).off('shown.bs.modal', modalShownHandler);
+        }
         
 
         let attempts = 0;
@@ -595,6 +565,13 @@
       price: newPrice,
       reactive: '1'
     });
+    if (Array.isArray(periodData.group_ids)) {
+      periodData.group_ids.forEach(gid => {
+        if (gid !== null && gid !== undefined && String(gid).trim() !== '') {
+          formData.append('group_ids[]', String(gid));
+        }
+      });
+    }
 
     try {
       const response = await fetch(url, {
@@ -606,6 +583,10 @@
         credentials: 'include',
         body: formData.toString()
       });
+
+      if (!response.ok) {
+        return { code: -1, error: `HTTP ${response.status}` };
+      }
 
       const result = await response.json();
       return result;
@@ -820,10 +801,10 @@
         // Режим с чекбоксами
         const newPrice = parseFloat(newPriceInputManual.value);
         
-        if (isNaN(newPrice)) {
+        if (isNaN(newPrice) || newPrice < 0) {
           statusDiv.style.display = 'block';
           statusDiv.className = 'bulk-price-status alert alert-danger';
-          statusDiv.textContent = 'Пожалуйста, введите корректное значение новой цены';
+          statusDiv.textContent = 'Пожалуйста, введите корректное неотрицательное значение новой цены';
           return;
         }
 
@@ -915,10 +896,10 @@
       const oldPrice = parseFloat(oldPriceInput.value);
       const newPrice = parseFloat(newPriceInput.value);
 
-      if (isNaN(oldPrice) || isNaN(newPrice)) {
+      if (isNaN(oldPrice) || isNaN(newPrice) || oldPrice < 0 || newPrice < 0) {
         statusDiv.style.display = 'block';
         statusDiv.className = 'bulk-price-status alert alert-danger';
-        statusDiv.textContent = 'Пожалуйста, введите корректные значения цен';
+        statusDiv.textContent = 'Пожалуйста, введите корректные неотрицательные значения цен';
         return;
       }
 

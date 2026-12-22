@@ -20,6 +20,12 @@
     this.favoritesCache = null;
     this.favoritesCacheTime = 0;
     this.CACHE_DURATION = 1000; // 1 секунда
+
+    // Очередь записей и защита от дублей слушателей
+    this._saveQueue = Promise.resolve();
+    this._trackedMenus = new WeakSet();
+    this._lastTrackedUrl = null;
+    this._lastTrackedHadMenuLink = false;
     
     // Проверяем доступность chrome.storage
     if (!chrome.storage || !chrome.storage.local) {
@@ -77,34 +83,127 @@
     return suitableDomains.some(suitable => domain.includes(suitable));
   }
 
-  // Сохранение вкладки в историю
-  saveTab(tabInfo) {
+  // Нормализация same-origin ссылки
+  normalizeHref(rawHref) {
+    if (!rawHref || typeof rawHref !== 'string') return null;
+    const trimmed = rawHref.trim();
+    if (!trimmed || trimmed.startsWith('#') || trimmed.startsWith('javascript:') || trimmed.startsWith('mailto:') || trimmed.startsWith('tel:')) {
+      return null;
+    }
     try {
-      this.getRecentTabs().then(recentTabs => {
-        // Проверяем, находится ли вкладка в избранном
-        this.isFavorite(tabInfo.id).then(isFavorite => {
-          // Удаляем дубликаты
-          const filteredTabs = recentTabs.filter(tab => tab.id !== tabInfo.id);
-          
-          // Добавляем новую вкладку в начало с правильным статусом избранного
-          const updatedTabInfo = { ...tabInfo, isFavorite };
+      const url = new URL(trimmed, window.location.origin);
+      if (url.hostname.toLowerCase() !== window.location.hostname.toLowerCase()) {
+        return null;
+      }
+      const pathname = url.pathname || '/';
+      const normalizedPath = (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname).toLowerCase();
+      return {
+        href: pathname + (url.search || ''),
+        pathname,
+        normalizedPath
+      };
+    } catch (_) {
+      return null;
+    }
+  }
+
+  normalizePath(rawHref) {
+    const parsed = this.normalizeHref(rawHref);
+    return parsed ? parsed.normalizedPath : '';
+  }
+
+  // Какие внутренние страницы можно записывать в «Последние вкладки»
+  shouldTrackPath(pathname) {
+    if (!pathname || typeof pathname !== 'string') return false;
+    const norm = (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname).toLowerCase();
+    if (norm === '/' || norm === '/dashboard' || norm === '/index.php' || norm === '/index.html') {
+      return false;
+    }
+    const excludedPrefixes = [
+      '/auth',
+      '/login',
+      '/logout',
+      '/signin',
+      '/signup',
+      '/register',
+      '/callback',
+      '/oauth',
+      '/sso',
+      '/ajax/',
+      '/api/',
+      '/404',
+      '/500',
+      '/error'
+    ];
+    if (norm.endsWith('auth.php')) return false;
+    for (const prefix of excludedPrefixes) {
+      if (norm === prefix || norm.startsWith(prefix + '/') || (prefix.endsWith('/') && norm.startsWith(prefix))) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  // Сохранение вкладки в историю (единый атомарный запрос в storage + очередь)
+  saveTab(tabInfo) {
+    if (!tabInfo || !tabInfo.href) return Promise.resolve(false);
+    const parsed = this.normalizeHref(tabInfo.href);
+    if (!parsed || !this.shouldTrackPath(parsed.pathname)) {
+      return Promise.resolve(false);
+    }
+
+    const task = () => new Promise((resolve) => {
+      try {
+        if (!chrome.storage || !chrome.storage.local) {
+          resolve(false);
+          return;
+        }
+        chrome.storage.local.get([this.storageKey, this.favoritesKey], (result) => {
+          if (chrome.runtime.lastError) {
+            console.error('Ошибка чтения recent tabs:', chrome.runtime.lastError);
+            resolve(false);
+            return;
+          }
+          const recentTabs = Array.isArray(result[this.storageKey]) ? result[this.storageKey] : [];
+          const favorites = Array.isArray(result[this.favoritesKey]) ? result[this.favoritesKey] : [];
+          const targetNorm = parsed.normalizedPath;
+
+          const isFavorite = favorites.some(fav =>
+            fav && (fav.id === tabInfo.id || (targetNorm && this.normalizePath(fav.href) === targetNorm))
+          );
+
+          // Удаляем дубликаты по id или нормализованному пути
+          const filteredTabs = recentTabs.filter(tab =>
+            tab && tab.id !== tabInfo.id && (!targetNorm || this.normalizePath(tab.href) !== targetNorm)
+          );
+
+          const updatedTabInfo = {
+            ...tabInfo,
+            href: parsed.href,
+            timestamp: tabInfo.timestamp || Date.now(),
+            isFavorite
+          };
           filteredTabs.unshift(updatedTabInfo);
-          
-          // Ограничиваем до максимального количества
+
           const limitedTabs = filteredTabs.slice(0, this.maxTabs);
-          
+
           chrome.storage.local.set({ [this.storageKey]: limitedTabs }, () => {
             if (chrome.runtime.lastError) {
               console.error('Ошибка сохранения в recent tabs:', chrome.runtime.lastError);
+              resolve(false);
+            } else {
+              resolve(true);
             }
           });
         });
-      });
-      return true;
-    } catch (error) {
-      console.error('Ошибка сохранения вкладки:', error);
-      return false;
-    }
+      } catch (error) {
+        console.error('Ошибка сохранения вкладки:', error);
+        resolve(false);
+      }
+    });
+
+    this._saveQueue = this._saveQueue.then(task, task);
+    return this._saveQueue;
   }
 
   // Получение списка последних вкладок
@@ -147,20 +246,27 @@
 
   // Удаление конкретной вкладки
   removeTab(tabId) {
-    try {
-      this.getRecentTabs().then(recentTabs => {
-        const filteredTabs = recentTabs.filter(tab => tab.id !== tabId);
-                  chrome.storage.local.set({ [this.storageKey]: filteredTabs }, () => {
+    return new Promise((resolve) => {
+      try {
+        this.getRecentTabs().then(recentTabs => {
+          const filteredTabs = recentTabs.filter(tab => tab.id !== tabId);
+          chrome.storage.local.set({ [this.storageKey]: filteredTabs }, () => {
             if (chrome.runtime.lastError) {
               console.error('Ошибка сохранения в recent tabs (removeTab):', chrome.runtime.lastError);
+              resolve(false);
+            } else {
+              resolve(true);
             }
           });
-      });
-      return true;
-    } catch (error) {
-      console.error('Ошибка удаления вкладки:', error);
-      return false;
-    }
+        }).catch(error => {
+          console.error('Ошибка удаления вкладки:', error);
+          resolve(false);
+        });
+      } catch (error) {
+        console.error('Ошибка удаления вкладки:', error);
+        resolve(false);
+      }
+    });
   }
 
   // Получение списка избранных вкладок
@@ -312,13 +418,14 @@
           chrome.storage.local.set({ [this.favoritesKey]: updatedFavorites }, () => {
             if (chrome.runtime.lastError) {
               console.error('Ошибка сохранения цвета (setFavoriteColor):', chrome.runtime.lastError);
+              resolve({ success: false, message: 'Ошибка сохранения цвета' });
             } else {
-              // Обновляем кэш
+              // Обновляем кэш до резолва
               this.favoritesCache = updatedFavorites;
               this.favoritesCacheTime = Date.now();
+              resolve({ success: true, message: 'Цвет установлен' });
             }
           });
-          resolve({ success: true, message: 'Цвет установлен' });
         });
       } catch (error) {
         console.error('Ошибка установки цвета:', error);
@@ -342,13 +449,14 @@
           chrome.storage.local.set({ [this.favoritesKey]: updatedFavorites }, () => {
             if (chrome.runtime.lastError) {
               console.error('Ошибка удаления цвета (removeFavoriteColor):', chrome.runtime.lastError);
+              resolve({ success: false, message: 'Ошибка удаления цвета' });
             } else {
-              // Обновляем кэш
+              // Обновляем кэш до резолва
               this.favoritesCache = updatedFavorites;
               this.favoritesCacheTime = Date.now();
+              resolve({ success: true, message: 'Цвет удален' });
             }
           });
-          resolve({ success: true, message: 'Цвет удален' });
         });
       } catch (error) {
         console.error('Ошибка удаления цвета:', error);
@@ -454,13 +562,16 @@
   }
 
   extractTabInfo(linkElement) {
-    const href = linkElement.getAttribute('href');
-    if (!href || href.startsWith('#') || href.startsWith('javascript:')) {
+    if (!linkElement) return null;
+    const rawHref = linkElement.getAttribute('href');
+    const parsed = this.normalizeHref(rawHref);
+    if (!parsed || !this.shouldTrackPath(parsed.pathname)) {
       return null;
     }
 
-    const title = linkElement.getAttribute('title') || linkElement.textContent.trim();
-    const id = linkElement.getAttribute('id') || href;
+    const rawTitle = (linkElement.getAttribute('title') || linkElement.textContent || '').replace(/\s+/g, ' ').trim();
+    const title = rawTitle || parsed.pathname.replace(/^\/|\/$/g, '');
+    const id = linkElement.getAttribute('id') || parsed.href;
     const iconSvgId = this.extractSvgIconId(linkElement);
     const dataIcon = linkElement.getAttribute('data-icon') || (iconSvgId ? iconSvgId.replace(/^aside-icon-/, '') : null);
     const iconStyles = this.getIconStyles(dataIcon);
@@ -468,7 +579,7 @@
     return {
       id: id,
       title: title,
-      href: href,
+      href: parsed.href,
       icon: dataIcon,
       iconSvgId: iconSvgId,
       iconStyles: iconStyles,
@@ -698,9 +809,140 @@
     return iconMap[dataIcon] || '📄';
   }
 
-  // отслеживание кликов по навигации на сайте хз, может и не нужно
+  // Поиск ссылки в левом меню, соответствующей текущей странице
+  findMenuLinkForPath(pathname, search = '') {
+    const links = document.querySelectorAll('#nav-accordion-parent a[href], .nav__content a[href], #globalMenuAccordion a[href]');
+    if (!links || links.length === 0) return null;
+
+    const targetNormPath = (pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname).toLowerCase();
+    const targetFull = targetNormPath + (search || '').toLowerCase();
+
+    let pathMatch = null;
+    for (const link of links) {
+      const parsed = this.normalizeHref(link.getAttribute('href'));
+      if (!parsed) continue;
+      const linkFull = parsed.normalizedPath + ((parsed.href.includes('?') ? parsed.href.slice(parsed.href.indexOf('?')) : '').toLowerCase());
+      if (search && linkFull === targetFull) {
+        return link;
+      }
+      if (!pathMatch && parsed.normalizedPath === targetNormPath) {
+        pathMatch = link;
+      }
+    }
+    return pathMatch;
+  }
+
+  // Извлечение метаданных текущей открытой страницы (работает при переходе с любой вкладки, по любой ссылке или прямому URL)
+  extractCurrentPageTabInfo() {
+    if (!this.isCurrentDomainSuitable()) return null;
+
+    const pathname = window.location.pathname || '/';
+    const search = window.location.search || '';
+    if (!this.shouldTrackPath(pathname)) return null;
+
+    const menuLink = this.findMenuLinkForPath(pathname, search);
+    if (menuLink) {
+      const info = this.extractTabInfo(menuLink);
+      if (info) {
+        return { tabInfo: info, fromMenu: true };
+      }
+    }
+
+    // Фоллбэк: заголовок страницы или очищенный document.title (не hostname)
+    let title = '';
+    const headingSelectors = [
+      'main h1',
+      '.layout__content h1',
+      '.page-title',
+      '.layout__title',
+      '.content-header h1',
+      '.container-fluid h1',
+      '.container-fluid .h2',
+      'h1'
+    ];
+    for (const sel of headingSelectors) {
+      const el = document.querySelector(sel);
+      if (!el) continue;
+      if (el.closest('#recentTabsContainer, #guestSearchContainer, #js-partners-page, .modal')) continue;
+      const text = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      if (text && text.length >= 2) {
+        title = text.slice(0, 80);
+        break;
+      }
+    }
+
+    if (!title) {
+      const docTitle = (document.title || '').replace(/\s+/g, ' ').trim();
+      const host = (window.location.hostname || '').toLowerCase();
+      const hostWithPort = (window.location.host || '').toLowerCase();
+      if (docTitle && docTitle.toLowerCase() !== host && docTitle.toLowerCase() !== hostWithPort) {
+        title = docTitle.slice(0, 80);
+      }
+    }
+
+    if (!title) {
+      title = pathname.replace(/^\/|\/$/g, '') || pathname;
+    }
+
+    const href = pathname + search;
+    return {
+      tabInfo: {
+        id: pathname,
+        title,
+        href,
+        icon: null,
+        iconSvgId: null,
+        iconStyles: null,
+        timestamp: Date.now(),
+        isFavorite: false
+      },
+      fromMenu: false
+    };
+  }
+
+  // Запись текущей открытой страницы в «Последние вкладки»
+  trackCurrentPage(allowRetry = true) {
+    if (!this.isCurrentDomainSuitable()) return Promise.resolve(false);
+    const currentUrl = (window.location.pathname || '/') + (window.location.search || '');
+    if (!this.shouldTrackPath(window.location.pathname || '/')) {
+      return Promise.resolve(false);
+    }
+
+    const extracted = this.extractCurrentPageTabInfo();
+    if (!extracted || !extracted.tabInfo) return Promise.resolve(false);
+
+    if (this._lastTrackedUrl === currentUrl && (this._lastTrackedHadMenuLink || !extracted.fromMenu)) {
+      return Promise.resolve(true);
+    }
+
+    this._lastTrackedUrl = currentUrl;
+    this._lastTrackedHadMenuLink = extracted.fromMenu;
+
+    const resultPromise = this.saveTab(extracted.tabInfo);
+
+    // Если меню ещё не успело отрендериться, один раз дотянем иконку/точное название через 500 мс
+    if (allowRetry && !extracted.fromMenu) {
+      setTimeout(() => {
+        const nowUrl = (window.location.pathname || '/') + (window.location.search || '');
+        if (nowUrl !== currentUrl) return;
+        const retryMenuLink = this.findMenuLinkForPath(window.location.pathname || '/', window.location.search || '');
+        if (retryMenuLink) {
+          const info = this.extractTabInfo(retryMenuLink);
+          if (info) {
+            this._lastTrackedHadMenuLink = true;
+            this.saveTab(info);
+          }
+        }
+      }, 500);
+    }
+
+    return resultPromise;
+  }
+
+  // Отслеживание кликов по навигации (подстраховка для target="_blank" / средней кнопки мыши)
   startTracking(menuRoot) {
-    if (!menuRoot) return;
+    if (!menuRoot || this._trackedMenus.has(menuRoot)) return;
+    this._trackedMenus.add(menuRoot);
 
     const handleNavClick = (event) => {
       const link = event.target.closest('a[href]');
@@ -933,15 +1175,16 @@
       removeBtn.innerHTML = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>';
       removeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (this.removeTab(tab.id)) {
+        Promise.resolve(this.removeTab(tab.id)).then((removed) => {
+          if (!removed) return;
           card.remove();
-          Promise.all([this.getRecentTabs(), this.getFavoriteTabs()]).then(([recentTabs, favoriteTabs]) => {
+          return Promise.all([this.getRecentTabs(), this.getFavoriteTabs()]).then(([recentTabs, favoriteTabs]) => {
             const container = document.getElementById('recentTabsContainer');
             if (container && recentTabs.length === 0 && favoriteTabs.length === 0) {
               container.remove();
             }
           });
-        }
+        });
       });
       buttonsContainer.appendChild(removeBtn);
     }
@@ -1055,7 +1298,7 @@
       max-width: 300px;
       word-wrap: break-word;
       box-shadow: 0 4px 12px rgba(0,0,0,0.15);
-      transition: all 0.3s ease;
+      transition: background-color 0.3s ease, border-color 0.3s ease, color 0.3s ease, transform 0.3s ease;
     `;
 
     if (type === 'success') {
@@ -1088,7 +1331,7 @@
 
 // Функция для подключения темы
 function injectThemeCSS() {
-  if (!document.getElementById('lan-search-theme-css')) {
+  if (document.documentElement.dataset.lgsEarlyTheme !== '1' && !document.getElementById('lan-search-theme-css')) {
     const themeLink = document.createElement("link");
     themeLink.id = 'lan-search-theme-css';
     themeLink.rel = "stylesheet";
@@ -1101,7 +1344,7 @@ function injectThemeCSS() {
 window.recentTabsManager = new RecentTabsManager();
 
 // Глобальные переменные для кэширования темы
-let currentTheme = 'light';
+let currentTheme = 'dark';
 let themeApplied = false;
 
 // Функция для получения темы из storage
@@ -1116,15 +1359,15 @@ function getCurrentTheme(callback) {
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
       chrome.storage.sync.get(['theme'], function(result) {
         try {
-          currentTheme = result.theme || 'light';
+          currentTheme = result.theme || 'dark';
           themeApplied = true;
           callback(currentTheme);
         } catch (e) {
           // Fallback при ошибке в callback
           try {
-            currentTheme = localStorage.getItem('lanSearchTheme') || 'light';
+            currentTheme = localStorage.getItem('lanSearchTheme') || 'dark';
           } catch (e2) {
-            currentTheme = 'light';
+            currentTheme = 'dark';
           }
           themeApplied = true;
           callback(currentTheme);
@@ -1133,9 +1376,9 @@ function getCurrentTheme(callback) {
     } else {
       // Fallback если chrome.storage недоступен
       try {
-        currentTheme = localStorage.getItem('lanSearchTheme') || 'light';
+        currentTheme = localStorage.getItem('lanSearchTheme') || 'dark';
       } catch (e2) {
-        currentTheme = 'light';
+        currentTheme = 'dark';
       }
       themeApplied = true;
       callback(currentTheme);
@@ -1143,29 +1386,37 @@ function getCurrentTheme(callback) {
   } catch (e) {
     // Fallback на localStorage
     try {
-      currentTheme = localStorage.getItem('lanSearchTheme') || 'light';
+      currentTheme = localStorage.getItem('lanSearchTheme') || 'dark';
     } catch (e2) {
-      currentTheme = 'light';
+      currentTheme = 'dark';
     }
     themeApplied = true;
     callback(currentTheme);
   }
 }
 
+function setDocumentThemeAttrs(theme) {
+  const t = (theme === 'amoled' || theme === 'light' || theme === 'dark') ? theme : 'dark';
+  const attr = t === 'amoled' ? 'dark' : t;
+  const wantAmoled = t === 'amoled';
+  document.documentElement.setAttribute('data-theme', attr);
+  document.documentElement.classList.toggle('lgs-amoled', wantAmoled);
+}
+
 // Функция для применения темы к странице
 function applyThemeToPage() {
   // Сначала применяем тему синхронно для предотвращения FOUC
   try {
-    const theme = localStorage.getItem('lanSearchTheme') || 'light';
-    document.documentElement.setAttribute('data-theme', theme);
+    const theme = localStorage.getItem('lanSearchTheme') || 'dark';
+    setDocumentThemeAttrs(theme);
   } catch (e) {
     // Fallback если localStorage недоступен
-    document.documentElement.setAttribute('data-theme', 'light');
+    setDocumentThemeAttrs(document.documentElement.classList.contains('lgs-amoled')?'amoled':document.documentElement.getAttribute('data-theme')||'dark');
   }
   
   // Затем получаем актуальную тему из chrome.storage
   getCurrentTheme((theme) => {
-    document.documentElement.setAttribute('data-theme', theme);
+    setDocumentThemeAttrs(theme);
     // Сохраняем в localStorage для быстрого доступа
     try {
       localStorage.setItem('lanSearchTheme', theme);
@@ -1175,166 +1426,177 @@ function applyThemeToPage() {
   });
 }
 
-// Функция для применения темы к новым элементам
-function applyThemeToNewElements() {
+// Функция для применения темы к новым элементам (оптимизировано: точечно по узлам, без обхода #layoutStatusPC и без повторных записей)
+const _LGS_THEME_SELECTOR = `
+  .content-wrapper, .main-content, .container-fluid, .container,
+  .wrapper, .page-wrapper, .app-wrapper, .main, .content, .section,
+  .panel, .block, .box, .sidebar-wrapper, .nav-wrapper, .menu-wrapper,
+  .footer, .footer-wrapper, .header, .header-wrapper,
+  .card, .card-header, .form-control, .form-select, .btn-light,
+  .navbar, .dropdown-menu, .modal-content, .modal-header, .modal-footer,
+  .table, .list-group-item, .alert-light, .badge-light, .alert-info,
+  .progress, .page-link, .tooltip-inner, .popover, .popover-header,
+  .popover-body, select.form-control, select.form-select, .form-check-input,
+  textarea.form-control, .bg-light, .bg-white, .text-dark, .text-muted,
+  .dt-container, .dt-input, .dt-paging-button,
+  .border, .langame-content, .langame-wrapper, .cls-content, .cls-wrapper,
+  .px-1, .p-lg-3
+`;
+
+const _LGS_SKIP_TABLE_TAGS = new Set(['TR', 'TD', 'TH']);
+
+function _setStyleIfChanged(el, prop, val) {
+  if (el.style[prop] !== val) el.style[prop] = val;
+}
+
+function _applyDarkInlineToElement(element, amoled) {
+  // Карточки ПК в #layoutStatusPC полностью стилизованы CSS — не трогаем их inline-стилями
+  if (element.closest && element.closest('#layoutStatusPC')) return;
+
+  const cl = element.classList;
+  if (cl.contains('content-wrapper') ||
+      cl.contains('main-content') ||
+      cl.contains('container-fluid') ||
+      cl.contains('container') ||
+      cl.contains('wrapper') ||
+      cl.contains('page-wrapper') ||
+      cl.contains('app-wrapper') ||
+      cl.contains('main') ||
+      cl.contains('content') ||
+      cl.contains('section') ||
+      cl.contains('px-1') ||
+      cl.contains('p-lg-3')) {
+    const inHeader = element.closest('#js-header, .header, .header-wrapper, .layout__header');
+    if (amoled) {
+      if (element.style.getPropertyValue('background-color') !== '#000000') {
+        element.style.setProperty('background-color', '#000000', 'important');
+      }
+    } else {
+      _setStyleIfChanged(element, 'backgroundColor', inHeader ? 'var(--bg-secondary)' : 'var(--bg-color)');
+    }
+  }
+
+  if (cl.contains('panel') ||
+      cl.contains('block') ||
+      cl.contains('box') ||
+      cl.contains('sidebar-wrapper') ||
+      cl.contains('nav-wrapper') ||
+      cl.contains('menu-wrapper') ||
+      cl.contains('footer') ||
+      cl.contains('footer-wrapper') ||
+      cl.contains('header') ||
+      cl.contains('header-wrapper')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-secondary)');
+    _setStyleIfChanged(element, 'borderColor', 'transparent');
+  }
+
+  if (cl.contains('card')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-secondary)');
+    _setStyleIfChanged(element, 'borderColor', 'var(--border-color)');
+  }
+
+  if (cl.contains('form-control') || cl.contains('form-select') || element.tagName === 'SELECT') {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-secondary)');
+    _setStyleIfChanged(element, 'borderColor', 'var(--border-color)');
+    _setStyleIfChanged(element, 'color', 'var(--text-color)');
+  }
+
+  if (cl.contains('alert-info')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'color-mix(in srgb, #17a2b8 18%, var(--bg-color))');
+    _setStyleIfChanged(element, 'borderColor', 'color-mix(in srgb, #17a2b8 35%, transparent)');
+    _setStyleIfChanged(element, 'color', 'var(--text-color)');
+  }
+
+  if (cl.contains('dt-container')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-secondary)');
+    _setStyleIfChanged(element, 'color', 'var(--text-color)');
+  }
+
+  if (cl.contains('dt-input') || cl.contains('dt-paging-button')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-color)');
+    _setStyleIfChanged(element, 'borderColor', 'var(--border-color)');
+    _setStyleIfChanged(element, 'color', 'var(--text-color)');
+  }
+
+  if (cl.contains('btn-light')) {
+    _setStyleIfChanged(element, 'backgroundColor', 'var(--bg-secondary)');
+    _setStyleIfChanged(element, 'borderColor', 'var(--border-color)');
+    _setStyleIfChanged(element, 'color', 'var(--text-color)');
+  }
+
+}
+
+function applyThemeToNewElements(roots) {
   getCurrentTheme((theme) => {
-    if (theme === 'dark' || theme === 'amoled') {
-      // Применяем темную тему ко всем элементам, которые могут быть добавлены динамически
-      const elementsToStyle = document.querySelectorAll(`
-        .content-wrapper, .main-content, .container-fluid, .container,
-        .wrapper, .page-wrapper, .app-wrapper, .main, .content, .section,
-        .panel, .block, .box, .sidebar-wrapper, .nav-wrapper, .menu-wrapper,
-        .footer, .footer-wrapper, .header, .header-wrapper,
-        .card, .card-header, .form-control, .form-select, .btn-light,
-        .navbar, .dropdown-menu, .modal-content, .modal-header, .modal-footer,
-        .table, .list-group-item, .alert-light, .badge-light, .alert-info,
-        .progress, .page-link, .tooltip-inner, .popover, .popover-header,
-        .popover-body, select.form-control, select.form-select, .form-check-input,
-        textarea.form-control, .bg-light, .bg-white, .text-dark, .text-muted,
-        .dt-container, .dt-input, .dt-paging-button,
-        .border, .langame-content, .langame-wrapper, .cls-content, .cls-wrapper,
-        .px-1, .p-lg-3, .container-fluid.px-1, .container-fluid.p-lg-3, .container-fluid.px-1.p-lg-3,
-        #dataTable thead tr th>div, table.table thead tr th>div, table.dataTable thead tr th>div,
-        #dataTable thead tr th, table.table thead tr th, table.dataTable thead tr th,
-        #dataTable tbody tr td, table.table tbody tr td, table.dataTable tbody tr td
-      `);
-      
-              elementsToStyle.forEach(element => {
-          // Применяем базовые стили темной темы
-          if (element.classList.contains('content-wrapper') || 
-              element.classList.contains('main-content') ||
-              element.classList.contains('container-fluid') ||
-              element.classList.contains('container') ||
-              element.classList.contains('wrapper') ||
-              element.classList.contains('page-wrapper') ||
-              element.classList.contains('app-wrapper') ||
-              element.classList.contains('main') ||
-              element.classList.contains('content') ||
-              element.classList.contains('section') ||
-              element.classList.contains('px-1') ||
-              element.classList.contains('p-lg-3')) {
-            // container-fluid в шапке — тот же цвет, иначе полоски
-            const inHeader = element.closest('#js-header, .header, .header-wrapper, .layout__header');
-            const amoled = document.documentElement.classList.contains('lgs-amoled');
-            element.style.backgroundColor = amoled
-              ? '#000000'
-              : (inHeader ? 'var(--bg-secondary)' : 'var(--bg-color)');
-            if (amoled) {
-              element.style.setProperty('background-color', '#000000', 'important');
-            }
-          }
-        
-        if (element.classList.contains('panel') ||
-            element.classList.contains('block') ||
-            element.classList.contains('box') ||
-            element.classList.contains('sidebar-wrapper') ||
-            element.classList.contains('nav-wrapper') ||
-            element.classList.contains('menu-wrapper') ||
-            element.classList.contains('footer') ||
-            element.classList.contains('footer-wrapper') ||
-            element.classList.contains('header') ||
-            element.classList.contains('header-wrapper')) {
-          element.style.backgroundColor = 'var(--bg-secondary)';
-          element.style.borderColor = 'transparent';
-        }
-        
-        if (element.classList.contains('card')) {
-          element.style.backgroundColor = 'var(--bg-secondary)';
-          element.style.borderColor = 'var(--border-color)';
-        }
-        
-        if (element.classList.contains('form-control') || element.classList.contains('form-select') || element.tagName === 'SELECT') {
-          element.style.backgroundColor = 'var(--bg-secondary)';
-          element.style.borderColor = 'var(--border-color)';
-          element.style.color = 'var(--text-color)';
-        }
+    if (theme !== 'dark' && theme !== 'amoled') return;
+    const amoled = document.documentElement.classList.contains('lgs-amoled');
+    const targets = roots && roots.length ? roots : [document];
+    const seen = new Set();
 
-        if (element.classList.contains('alert-info')) {
-          element.style.backgroundColor = 'color-mix(in srgb, #17a2b8 18%, var(--bg-color))';
-          element.style.borderColor = 'color-mix(in srgb, #17a2b8 35%, transparent)';
-          element.style.color = 'var(--text-color)';
+    for (const root of targets) {
+      if (!root) continue;
+      if (root !== document) {
+        if (!root.isConnected || _LGS_SKIP_TABLE_TAGS.has(root.tagName) || (root.closest && root.closest('#layoutStatusPC'))) continue;
+        if (root.matches && root.matches(_LGS_THEME_SELECTOR) && !seen.has(root)) {
+          seen.add(root);
+          _applyDarkInlineToElement(root, amoled);
         }
-
-        if (element.classList.contains('dt-container')) {
-          element.style.backgroundColor = 'var(--bg-secondary)';
-          element.style.color = 'var(--text-color)';
+      }
+      if (root.querySelectorAll) {
+        const list = root.querySelectorAll(_LGS_THEME_SELECTOR);
+        for (let i = 0; i < list.length; i++) {
+          const el = list[i];
+          if (seen.has(el)) continue;
+          seen.add(el);
+          _applyDarkInlineToElement(el, amoled);
         }
-
-        if (element.classList.contains('dt-input')) {
-          element.style.backgroundColor = 'var(--bg-color)';
-          element.style.borderColor = 'var(--border-color)';
-          element.style.color = 'var(--text-color)';
-        }
-
-        if (element.classList.contains('dt-paging-button')) {
-          element.style.backgroundColor = 'var(--bg-color)';
-          element.style.borderColor = 'var(--border-color)';
-          element.style.color = 'var(--text-color)';
-        }
-        
-                  if (element.classList.contains('btn-light')) {
-            element.style.backgroundColor = 'var(--bg-secondary)';
-            element.style.borderColor = 'var(--border-color)';
-            element.style.color = 'var(--text-color)';
-          }
-
-          // Стили для заголовков таблиц
-          if (element.tagName === 'DIV' && 
-              (element.closest('#dataTable thead tr th') || 
-               element.closest('table.table thead tr th') || 
-               element.closest('table.dataTable thead tr th'))) {
-            element.style.backgroundColor = 'var(--bg-secondary)';
-            element.style.padding = '13px 5px';
-          }
-
-          // Стили для заголовков таблиц (th)
-          if (element.tagName === 'TH' && 
-              (element.closest('#dataTable thead tr') || 
-               element.closest('table.table thead tr') || 
-               element.closest('table.dataTable thead tr'))) {
-            element.style.backgroundColor = 'var(--bg-secondary)';
-            element.style.borderColor = 'var(--border-color)';
-            element.style.color = 'var(--text-color)';
-          }
-
-          // Стили для ячеек таблиц (td) — не затираем цветные строки лога баланса
-          if (element.tagName === 'TD' && 
-              (element.closest('#dataTable tbody tr') || 
-               element.closest('table.table tbody tr') || 
-               element.closest('table.dataTable tbody tr'))) {
-            const row = element.parentElement;
-            if (row && (
-              row.classList.contains('guests-log-balance__tr--refill') ||
-              row.classList.contains('guests-log-balance__tr--withdraw')
-            )) {
-              // не затираем tint сайта inline-фоном
-              element.style.removeProperty('background-color');
-              element.style.removeProperty('background');
-              element.style.color = 'var(--text-color)';
-              element.style.borderColor = 'var(--border-color)';
-            } else {
-              element.style.backgroundColor = 'var(--bg-color)';
-              element.style.borderColor = 'var(--border-color)';
-              element.style.color = 'var(--text-color)';
-            }
-          }
-      });
+      }
     }
   });
 }
 
-// Функция для наблюдения за изменениями DOM
+let _rtThemeDebounce = 0;
+function scheduleFullThemeRefresh(delay = 120) {
+  clearTimeout(_rtThemeDebounce);
+  _rtThemeDebounce = setTimeout(() => applyThemeToNewElements(), delay);
+}
+
+// Функция для наблюдения за изменениями DOM (батчинг добавленных узлов, игнор #layoutStatusPC)
 function observeDOMChanges() {
-  const observer = new MutationObserver(function(mutations) {
-    mutations.forEach(function(mutation) {
-      if (mutation.type === 'childList' && mutation.addedNodes.length > 0) {
-        // Применяем тему к новым элементам
-        setTimeout(applyThemeToNewElements, 100);
-      }
+  if (!document.body) return;
+  const pendingRoots = new Set();
+  let flushTimer = 0;
+
+  const flush = () => {
+    flushTimer = 0;
+    if (!pendingRoots.size) return;
+    const batch = Array.from(pendingRoots).filter(node=>{
+      if(!node.isConnected)return false;
+      for(let p=node.parentElement;p;p=p.parentElement)if(pendingRoots.has(p))return false;
+      return true;
     });
+    pendingRoots.clear();
+    if(batch.length)applyThemeToNewElements(batch);
+  };
+
+  const observer = new MutationObserver(function(mutations) {
+    if (currentTheme !== 'dark' && currentTheme !== 'amoled') return;
+    for (let i = 0; i < mutations.length; i++) {
+      const m = mutations[i];
+      if (m.type !== 'childList' || !m.addedNodes.length) continue;
+      if (m.target && m.target.closest && m.target.closest('#layoutStatusPC')) continue;
+      for (let j = 0; j < m.addedNodes.length; j++) {
+        const node = m.addedNodes[j];
+        if (node.nodeType === 1 && node.id !== 'layoutStatusPC' && !_LGS_SKIP_TABLE_TAGS.has(node.tagName)) {
+          pendingRoots.add(node);
+        }
+      }
+    }
+    if (pendingRoots.size && !flushTimer) {
+      flushTimer = setTimeout(flush, 80);
+    }
   });
 
-  // Начинаем наблюдение за изменениями в DOM
   observer.observe(document.body, {
     childList: true,
     subtree: true
@@ -1351,11 +1613,10 @@ try {
   if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.onChanged) {
     chrome.storage.onChanged.addListener(function(changes, namespace) {
       if (namespace === 'sync' && changes.theme) {
-        const newTheme = changes.theme.newValue || 'light';
-        currentTheme = newTheme; // Обновляем глобальную переменную
-        document.documentElement.setAttribute('data-theme', newTheme);
-        // Применяем тему к новым элементам при изменении темы
-        setTimeout(applyThemeToNewElements, 100);
+        const newTheme = changes.theme.newValue || 'dark';
+        currentTheme = newTheme;
+        setDocumentThemeAttrs(newTheme);
+        scheduleFullThemeRefresh(50);
       }
     });
   }
@@ -1363,52 +1624,39 @@ try {
   // Игнорируем ошибки если chrome.storage недоступен
 }
 
-// Периодическое применение темы для динамически загружаемого контента
-setInterval(function() {
-  if (currentTheme === 'dark') {
-    applyThemeToNewElements();
+// Слушатель для событий навигации (для SPA и возврата по кнопке «Назад»)
+const onSpaNavigation = () => {
+  scheduleFullThemeRefresh(150);
+  if (window.recentTabsManager) {
+    setTimeout(() => window.recentTabsManager.trackCurrentPage(), 80);
   }
-}, 2000); // Проверяем каждые 2 секунды
+};
 
-// Слушатель для событий навигации (для SPA)
-window.addEventListener('popstate', function() {
-  setTimeout(applyThemeToNewElements, 500);
+window.addEventListener('popstate', onSpaNavigation);
+
+window.addEventListener('pageshow', function(event) {
+  if (!window.recentTabsManager) return;
+  if (event.persisted && (window.location.pathname === '/' || window.location.pathname === '/dashboard/')) {
+    window.recentTabsManager.refreshDisplay();
+  }
 });
 
-// Перехватываем pushState и replaceState для SPA
 const originalPushState = history.pushState;
 const originalReplaceState = history.replaceState;
 
 history.pushState = function(...args) {
   originalPushState.apply(history, args);
-  setTimeout(applyThemeToNewElements, 500);
+  onSpaNavigation();
 };
 
 history.replaceState = function(...args) {
   originalReplaceState.apply(history, args);
-  setTimeout(applyThemeToNewElements, 500);
-};
-
-// Слушатель для AJAX запросов (если используется XMLHttpRequest)
-const originalXHROpen = XMLHttpRequest.prototype.open;
-XMLHttpRequest.prototype.open = function(...args) {
-  this.addEventListener('load', function() {
-    setTimeout(applyThemeToNewElements, 100);
-  });
-  originalXHROpen.apply(this, args);
-};
-
-// Слушатель для fetch запросов
-const originalFetch = window.fetch;
-window.fetch = function(...args) {
-  return originalFetch.apply(this, args).then(response => {
-    setTimeout(applyThemeToNewElements, 100);
-    return response;
-  });
+  onSpaNavigation();
 };
 
 // Экспортируем функции для совместимости
 window.lanSearchSaveTab = (tabInfo) => window.recentTabsManager.saveTab(tabInfo);
+window.lanSearchTrackCurrentPage = () => window.recentTabsManager.trackCurrentPage();
 window.lanSearchGetRecentTabs = () => window.recentTabsManager.getRecentTabs();
 window.lanSearchDisplayRecentTabs = () => window.recentTabsManager.displayOnMainPage();
 window.lanSearchGetFavoriteTabs = () => window.recentTabsManager.getFavoriteTabs();

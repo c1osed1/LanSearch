@@ -23,6 +23,7 @@ window.LanSearchScripts.run('import-image', async ({ files }) => {
     const issues = [];
     let completed = 0, skipped = 0, failed = 0, descriptions = 0, partial = 0, updated = 0;
     for (let i = 0; i < csv.length; i++) {
+        if (U.isCancelled && U.isCancelled()) throw new Error('Остановлено пользователем');
         const row = csv[i];
         const productName = row['Название'];
         const imageName = clean(row['Изображение']);
@@ -65,6 +66,7 @@ window.LanSearchScripts.run('import-image', async ({ files }) => {
                     issues.push([i + 2, productName, row['Изображение'], 'Описание обновлено; фото пропущено', imageIssue]);
                 }
             } catch (error) {
+                if ((U.isCancelled && U.isCancelled()) || error?.message === 'Остановлено пользователем') throw error;
                 failed++;
                 issues.push([i + 2, productName, row['Изображение'], 'Ошибка обновления', error.message || String(error)]);
             }

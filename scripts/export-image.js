@@ -8,6 +8,7 @@ window.LanSearchScripts.run('export-image', async () => {
     const issues = [];
     let downloaded = 0;
     for (let i = 0; i < products.length; i++) {
+        if (U.isCancelled && U.isCancelled()) throw new Error('Остановлено пользователем');
         const item = products[i];
         if (!item.image) {
             rows.push([item.name, '', item.description ?? '']);
@@ -27,6 +28,7 @@ window.LanSearchScripts.run('export-image', async () => {
             downloaded++;
             rows.push([item.name, name, item.description ?? '']);
         } catch (error) {
+            if ((U.isCancelled && U.isCancelled()) || error?.message === 'Остановлено пользователем') throw error;
             // Keep the failed image reference so import can report the missing file.
             rows.push([item.name, item.image, item.description ?? '']);
             issues.push([item.name, item.image, error.message || String(error)]);

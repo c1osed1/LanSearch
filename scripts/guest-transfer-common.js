@@ -173,11 +173,22 @@
     async function notificationList() {
         // Only active required (lost_item) notifications are transferable; filter the API list client-side.
         const U = window.LanSearchScripts;
-        const result = [], seen = new Set();
+        const result = [], seen = new Set(), seenBatch = new Set();
+        const pageSize = 100;
         for (let page = 1; page <= 1000; page++) {
-            const json = await U.masterApi(`/guests/notifications/list?` + new URLSearchParams({ page: String(page), onpage: '100', order_dir: 'desc', for_export: '0' }));
+            const json = await U.masterApi(`/guests/notifications/list?` + new URLSearchParams({ page: String(page), onpage: String(pageSize), order_dir: 'desc', for_export: '0' }));
             const batch = Array.isArray(json.items) ? json.items : null;
             if (!batch) throw new Error('Неожиданный формат списка уведомлений');
+            if (!batch.length) return result;
+            const rawLast = json.pagination?.last_page;
+            const last = rawLast !== null && rawLast !== undefined && String(rawLast).trim() !== '' ? Number(rawLast) : NaN;
+            const hasValidLast = Number.isFinite(last) && last >= 1;
+            let newInBatch = 0;
+            for (const item of batch) {
+                const key = item && item.id != null && String(item.id).trim() !== '' ? 'id:' + String(item.id) : 'fp:' + JSON.stringify(item);
+                if (!seenBatch.has(key)) { seenBatch.add(key); newInBatch++; }
+            }
+            if (!hasValidLast && newInBatch === 0) return result;
             for (const item of batch) {
                 if (item.source_type !== 'lost_item' || item.message_type_code !== 'required' || item.status_code !== 'active') continue;
                 const ref = { id: id(item.id), type: 'lost_item', label: String(item.title ?? '').trim() };
@@ -185,8 +196,11 @@
                 seen.add(ref.type + ':' + ref.id);
                 result.push(ref);
             }
-            const last = Number(json.pagination?.last_page);
-            if (!batch.length || (Number.isFinite(last) && page >= last)) return result;
+            if (hasValidLast) {
+                if (page >= last) return result;
+            } else if (batch.length < pageSize) {
+                return result;
+            }
         }
         throw new Error('Превышено ограничение числа страниц уведомлений');
     }

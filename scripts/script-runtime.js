@@ -127,8 +127,14 @@
             const doc = new DOMParser().parseFromString(await response.text(), 'text/html');
             ({ token, base } = readMeta(doc));
         }
-        if (!token) token = localStorage.token_master_api || localStorage.token ||
-            document.cookie.match(/(?:^|;\s*)token_master_api=([^;]+)/)?.[1] || document.cookie.match(/(?:^|;\s*)token=([^;]+)/)?.[1] || '';
+        if (!token) {
+            const rawCookieToken = document.cookie.match(/(?:^|;\s*)token_master_api=([^;]+)/)?.[1] || document.cookie.match(/(?:^|;\s*)token=([^;]+)/)?.[1] || '';
+            let decodedCookieToken = rawCookieToken;
+            if (rawCookieToken) {
+                try { decodedCookieToken = decodeURIComponent(rawCookieToken); } catch { decodedCookieToken = rawCookieToken; }
+            }
+            token = localStorage.token_master_api || localStorage.token || decodedCookieToken || '';
+        }
         if (!token) throw new Error('Не найден токен master_api. Откройте страницу товаров клуба и повторите.');
         if (!base) base = new URL('/master_api/', location.href).href;
         const isForm = typeof FormData !== 'undefined' && body instanceof FormData;
@@ -147,16 +153,41 @@
         if (json.error_code) throw new Error(json.error_message || `Ошибка master_api (код ${json.error_code})`);
         return json;
     }
+    function parseLastPage(pagination) {
+        const rawLast = pagination?.last_page;
+        if (rawLast === null || rawLast === undefined || String(rawLast).trim() === '') return NaN;
+        const last = Number(rawLast);
+        return Number.isFinite(last) && last >= 1 ? last : NaN;
+    }
+    function batchItemKey(item) {
+        if (item && typeof item === 'object' && item.id !== null && item.id !== undefined && String(item.id).trim() !== '') {
+            return 'id:' + String(item.id);
+        }
+        try { return 'fp:' + JSON.stringify(item); } catch { return 'fp:' + String(item); }
+    }
     async function clubProducts(clubId) {
         const items = [];
+        const seen = new Set();
+        const pageSize = 50;
         for (let page = 1; page <= 1000; page++) {
             const json = await masterApi(`/products/configuration/club/${encodeURIComponent(clubId)}/list?` +
-                new URLSearchParams({ page: String(page), onpage: '50', order_by: 'sort', order_dir: 'asc', for_export: '0' }));
+                new URLSearchParams({ page: String(page), onpage: String(pageSize), order_by: 'sort', order_dir: 'asc', for_export: '0' }));
             const batch = Array.isArray(json.items) ? json.items : null;
             if (!batch) throw new Error('Неожиданный формат списка товаров master_api');
+            if (!batch.length) return items;
+            const last = parseLastPage(json.pagination);
+            let newInBatch = 0;
+            for (const item of batch) {
+                const key = batchItemKey(item);
+                if (!seen.has(key)) { seen.add(key); newInBatch++; }
+            }
+            if (!Number.isFinite(last) && newInBatch === 0) return items;
             items.push(...batch);
-            const last = Number(json.pagination?.last_page);
-            if (!batch.length || (Number.isFinite(last) && page >= last)) return items;
+            if (Number.isFinite(last)) {
+                if (page >= last) return items;
+            } else if (batch.length < pageSize) {
+                return items;
+            }
         }
         throw new Error('Превышено ограничение числа страниц товаров');
     }
@@ -225,10 +256,20 @@
     };
     async function products() {
         const result = [];
+        const seen = new Set();
+        const pageSize = 100;
         for (let page = 1; page <= 10000; page++) {
-            const json = await masterApi('/products/list?' + new URLSearchParams({ page: String(page), onpage: '100', order_by: 'name', order_dir: 'asc', for_export: '0' }));
+            const json = await masterApi('/products/list?' + new URLSearchParams({ page: String(page), onpage: String(pageSize), order_by: 'name', order_dir: 'asc', for_export: '0' }));
             const batch = Array.isArray(json.items) ? json.items : null;
             if (!batch) throw new Error('Неожиданный формат списка товаров');
+            if (!batch.length) return result;
+            const last = parseLastPage(json.pagination);
+            let newInBatch = 0;
+            for (const item of batch) {
+                const key = batchItemKey(item);
+                if (!seen.has(key)) { seen.add(key); newInBatch++; }
+            }
+            if (!Number.isFinite(last) && newInBatch === 0) return result;
             for (const item of batch) {
                 result.push({
                     id: String(item.id ?? ''),
@@ -237,8 +278,11 @@
                     image: item.image_url || ''
                 });
             }
-            const last = Number(json.pagination?.last_page);
-            if (!batch.length || (Number.isFinite(last) && page >= last)) return result;
+            if (Number.isFinite(last)) {
+                if (page >= last) return result;
+            } else if (batch.length < pageSize) {
+                return result;
+            }
         }
         throw new Error('Превышено ограничение числа страниц товаров');
     }
@@ -285,6 +329,6 @@
             } finally { if (state === current) state = null; }
             return result;
         },
-        stop, wait, notify, parseCSV, records, csv, download, downloadCSV, request, api, masterApi, clubProducts, listDialog, htmlText, number, uniqueIndex, products
+        stop, isCancelled, parseLastPage, batchItemKey, wait, notify, parseCSV, records, csv, download, downloadCSV, request, api, masterApi, clubProducts, listDialog, htmlText, number, uniqueIndex, products
     };
 })();

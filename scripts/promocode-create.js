@@ -1,8 +1,5 @@
 window.LanSearchScripts.run('promocode-create', async ({ params }) => {
     const U = window.LanSearchScripts;
-    const cookie = document.cookie.split(';').map(part => part.trim()).find(part => part.startsWith('token_master_api='));
-    const token = cookie ? decodeURIComponent(cookie.slice('token_master_api='.length)) : '';
-    if (!token) throw new Error('На странице клуба не найден token_master_api');
     const count = U.number(params.count, 'Количество промокодов', { integer: true, min: 1 });
     const length = U.number(params.code_length, 'Длина промокода', { integer: true, min: 1 });
     const amount = U.number(params.amount, 'Сумма', { min: 0 });
@@ -49,9 +46,9 @@ window.LanSearchScripts.run('promocode-create', async ({ params }) => {
         let value = '';
         try {
             value = code();
-            await U.api('/master_api/domain-promocodes', {
-                method: 'POST', headers: { accept: '*/*', 'content-type': 'application/json', authorization: `Bearer ${token}`, 'x-requested-with': 'XMLHttpRequest', 'x-language': 'ru' },
-                body: JSON.stringify({ ...base, code: value, name: value })
+            await U.masterApi('/domain-promocodes', {
+                method: 'POST',
+                body: { ...base, code: value, name: value }
             });
             created.push({ name: value, start, end, amount, unit: base.is_money ? 'руб.' : 'бонусов' });
             U.notify(`Создание промокодов: ${created.length}/${count}`);

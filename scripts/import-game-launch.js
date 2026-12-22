@@ -13,6 +13,11 @@ window.LanSearchScripts.run('import-game-launch', async ({ files }) => {
         let sent = false;
         try {
             let current = await G.list(maps);
+            const existing = current.find(row => G.same(row, entry.body));
+            if (existing) {
+                report.push([entry.row.record, entry.row.name, entry.row.game, existing.id, 'Пропущено', 'Настройка уже существует']);
+                continue;
+            }
             const before = new Set(current.map(row => row.id));
             sent = true;
             await G.api('/game-accounts', { method: 'POST', body: JSON.stringify(entry.body) });

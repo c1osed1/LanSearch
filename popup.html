@@ -580,6 +580,128 @@
       margin-top: 2px;
     }
 
+
+    /* Auto-login panel */
+    .autologin-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 2px 8px 8px;
+      padding: 10px 12px 12px;
+      border-radius: var(--radius-sm);
+      background: var(--surface-lowest);
+      border: 1px solid var(--outline);
+    }
+
+    .autologin-panel[hidden] {
+      display: none;
+    }
+
+    .autologin-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .autologin-field {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .autologin-label {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--secondary);
+    }
+
+    .autologin-input {
+      width: 100%;
+      height: 32px;
+      padding: 0 10px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: var(--work-fill);
+      color: var(--on-surface);
+      font-family: inherit;
+      font-size: 12px;
+      transition: background 120ms var(--ease), border-color 120ms var(--ease);
+    }
+
+    .autologin-input::placeholder {
+      color: var(--secondary);
+    }
+
+    .autologin-input:focus {
+      outline: none;
+      background: var(--work-fill-hover);
+      border-color: color-mix(in srgb, var(--primary) 65%, transparent);
+    }
+
+    .autologin-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .autologin-btn {
+      appearance: none;
+      border: none;
+      height: 28px;
+      padding: 0 12px;
+      border-radius: 8px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 28px;
+      cursor: pointer;
+      transition: background 120ms var(--ease), transform 100ms var(--ease), color 120ms var(--ease);
+    }
+
+    .autologin-btn:active {
+      transform: scale(0.97);
+    }
+
+    .autologin-btn-primary {
+      background: var(--primary);
+      color: var(--on-primary);
+    }
+
+    .autologin-btn-primary:hover {
+      background: color-mix(in srgb, var(--primary) 86%, #000);
+    }
+
+    .autologin-btn-secondary {
+      background: var(--work-fill-on);
+      color: var(--on-surface);
+    }
+
+    .autologin-btn-secondary:hover {
+      background: color-mix(in srgb, var(--on-surface) 18%, transparent);
+    }
+
+    .autologin-btn[hidden] {
+      display: none;
+    }
+
+    .autologin-status {
+      font-size: 11px;
+      line-height: 1.35;
+      color: var(--secondary);
+    }
+
+    .autologin-status:empty {
+      display: none;
+    }
+
+    .autologin-status.is-success {
+      color: #4ade80;
+    }
+
+    .autologin-status.is-error {
+      color: #f87171;
+    }
+
     .shortcuts {
       margin-top: 4px;
       padding: 12px;
@@ -918,6 +1040,15 @@
             <button id="pcStylesToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
           </div>
         </div>
+        <div class="setting-row update-section">
+          <div class="setting-copy">
+            <span class="setting-title update-title" id="lanVncLabel">LanVNC</span>
+            <span class="setting-desc update-status">Показывать под «Управлять» на карточках ПК</span>
+          </div>
+          <div class="update-buttons">
+            <button id="lanVncToggle" class="update-btn switch enabled" type="button" role="switch" aria-labelledby="lanVncLabel" aria-checked="true" disabled>Включен</button>
+          </div>
+        </div>
       </div>
 
       <div class="settings-group">
@@ -969,6 +1100,47 @@
           <div class="update-buttons">
             <button id="hideRemoteDownloadToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
           </div>
+        </div>
+
+        <div class="setting-row update-section">
+          <div class="setting-copy">
+            <span class="setting-title update-title">Автовход</span>
+            <span class="setting-desc update-status">Автовход на домены</span>
+          </div>
+          <div class="update-buttons">
+            <button id="autoLoginToggle" class="update-btn switch" type="button" role="switch" aria-checked="false">Выключен</button>
+          </div>
+        </div>
+
+        <div id="autoLoginPanel" class="autologin-panel" hidden>
+          <div class="autologin-fields">
+            <label class="autologin-field">
+              <span class="autologin-label">Логин</span>
+              <input
+                type="text"
+                id="autoLoginUsername"
+                class="autologin-input"
+                placeholder="Введите логин"
+                autocomplete="off"
+                spellcheck="false"
+              >
+            </label>
+            <label class="autologin-field">
+              <span class="autologin-label">Пароль</span>
+              <input
+                type="password"
+                id="autoLoginPassword"
+                class="autologin-input"
+                placeholder="Введите пароль"
+                autocomplete="off"
+              >
+            </label>
+          </div>
+          <div class="autologin-actions">
+            <button id="autoLoginSaveBtn" class="autologin-btn autologin-btn-primary" type="button">Сохранить</button>
+            <button id="autoLoginClearBtn" class="autologin-btn autologin-btn-secondary" type="button" hidden>Очистить</button>
+          </div>
+          <div id="autoLoginStatus" class="autologin-status"></div>
         </div>
       </div>
 
