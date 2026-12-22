@@ -2519,10 +2519,14 @@ form.pc .lgs-vnc-spacer + .pc-telemetry {margin-top:0 !important}
 /* --- Шапка: один слой фона и кнопка поиска без «квадрата в квадрате» ---
    Раньше .container-fluid (#1c1c1c) и .row (#212121) красились по-разному,
    а кнопка .global-search-trigger сайта имела светлую рамку + свой тёмный фон. */
-html.lgs-new-ui .header > .container-fluid,
-html.lgs-new-ui #js-header > .container-fluid,
-html.lgs-new-ui .header > .container-fluid > .row,
-html.lgs-new-ui #js-header > .container-fluid > .row {
+/* красит только внешний .layout__header, всё внутри него прозрачное */
+html.lgs-new-ui .layout__header #js-header,
+html.lgs-new-ui .layout__header #js-header.header,
+html.lgs-new-ui .layout__header #js-header .container-fluid,
+html.lgs-new-ui .layout__header #js-header .row,
+html.lgs-new-ui .layout__header > .header,
+html.lgs-new-ui .layout__header > .header .container-fluid,
+html.lgs-new-ui .layout__header > .header .row {
   background: transparent !important;
   background-color: transparent !important;
 }
