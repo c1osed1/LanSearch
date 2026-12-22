@@ -45,10 +45,12 @@ class ScriptRunner {
             if (
                 host === 'msgtp.langame.ru'
                 || host === 'msgpublic.langame.ru'
+      || host === 'global.langame.ru'
+      || host.endsWith('.global.langame.ru')
                 || host.endsWith('.msgtp.langame.ru')
                 || host.endsWith('.msgpublic.langame.ru')
             ) {
-                throw new Error('На msgtp/msgpublic расширение не работает');
+                throw new Error('На msgtp/msgpublic/global расширение не работает');
             }
         }
         let target = { tabId: tab.id, frameIds: [0] };

@@ -5,6 +5,8 @@
     if (
       host === 'msgtp.langame.ru'
       || host === 'msgpublic.langame.ru'
+      || host === 'global.langame.ru'
+      || host.endsWith('.global.langame.ru')
       || host.endsWith('.msgtp.langame.ru')
       || host.endsWith('.msgpublic.langame.ru')
     ) return;

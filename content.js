@@ -4,6 +4,8 @@
   if (
     hostname === 'msgtp.langame.ru'
     || hostname === 'msgpublic.langame.ru'
+      || hostname === 'global.langame.ru'
+      || hostname.endsWith('.global.langame.ru')
     || hostname.endsWith('.msgtp.langame.ru')
     || hostname.endsWith('.msgpublic.langame.ru')
   ) return;
@@ -31,6 +33,8 @@
     const h = (hostname || '').toLowerCase();
     return h === 'msgtp.langame.ru'
       || h === 'msgpublic.langame.ru'
+      || h === 'global.langame.ru'
+      || h.endsWith('.global.langame.ru')
       || h.endsWith('.msgtp.langame.ru')
       || h.endsWith('.msgpublic.langame.ru');
   }

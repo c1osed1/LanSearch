@@ -3,6 +3,8 @@ function isLanSearchExcludedUrl(url) {
     const h = new URL(url || '').hostname.toLowerCase();
     return h === 'msgtp.langame.ru'
       || h === 'msgpublic.langame.ru'
+      || h === 'global.langame.ru'
+      || h.endsWith('.global.langame.ru')
       || h.endsWith('.msgtp.langame.ru')
       || h.endsWith('.msgpublic.langame.ru');
   } catch (_) {

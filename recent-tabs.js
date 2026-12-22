@@ -5,6 +5,8 @@
     if (
       h === 'msgtp.langame.ru'
       || h === 'msgpublic.langame.ru'
+      || h === 'global.langame.ru'
+      || h.endsWith('.global.langame.ru')
       || h.endsWith('.msgtp.langame.ru')
       || h.endsWith('.msgpublic.langame.ru')
     ) return;
@@ -52,6 +54,8 @@
     if (
       domain === 'msgtp.langame.ru'
       || domain === 'msgpublic.langame.ru'
+      || domain === 'global.langame.ru'
+      || domain.endsWith('.global.langame.ru')
       || domain.endsWith('.msgtp.langame.ru')
       || domain.endsWith('.msgpublic.langame.ru')
     ) {
