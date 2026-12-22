@@ -307,3 +307,58 @@ chrome.runtime.onMessage.addListener((m, s, reply) => {
 // Startup work starts after listener registration.
 ensureUpdateAlarm();
 checkForUpdates(false);
+
+// ——— Плавающая панель вместо системного popup на страницах Langame ———
+// На подходящих вкладках у кнопки расширения нет popup, поэтому срабатывает onClicked
+// и в страницу вставляется закруглённая панель (panel.js). На остальных вкладках
+// (msgtp, global, chrome://, чужие сайты) остаётся обычный popup.html.
+const PANEL_HOSTS=['langame.com','langame.ru','langame.net','langame.org','cls.com','cls.ru','cls.net','cls.org','cls.expert',
+  'langamesoft.ru','langamesoftware.ru','langamecloud.ru','langamesftw.ru','langame-pr.ru','langamepro.ru',
+  'langame.global','langame-soft.ru','langame-server.ru','f5center.com'];
+function supportsPanel(url){
+  try{
+    const u=new URL(url||'');
+    if(u.protocol!=='http:'&&u.protocol!=='https:')return false;
+    if(isLanSearchExcludedUrl(url))return false;
+    const h=u.hostname.toLowerCase();
+    return PANEL_HOSTS.some(d=>h===d||h.endsWith('.'+d));
+  }catch(_){return false;}
+}
+function syncActionForTab(tab){
+  if(!tab||typeof tab.id!=='number'||tab.id<0)return;
+  apiCall(chrome.action,'setPopup',{tabId:tab.id,popup:supportsPanel(tab.url)?'':'popup.html'}).catch(()=>{});
+}
+function syncAllTabs(){
+  apiCall(chrome.tabs,'query',{}).then(tabs=>(tabs||[]).forEach(syncActionForTab)).catch(()=>{});
+}
+async function togglePanel(tab){
+  if(!tab||typeof tab.id!=='number')return;
+  const send=()=>apiCall(chrome.tabs,'sendMessage',tab.id,{type:'lgsTogglePanel'},{frameId:0});
+  try{
+    const r=await send();
+    if(r&&r.ok)return;
+    throw Error('no panel');
+  }catch(_){
+    try{
+      // Вкладка открыта до обновления расширения: подгружаем панель вручную.
+      await apiCall(chrome.scripting,'executeScript',{target:{tabId:tab.id},files:['panel.js']});
+      const r=await send();
+      if(r&&r.ok)return;
+    }catch(__){}
+    // Последний запасной вариант — обычное окно popup.
+    try{
+      await apiCall(chrome.action,'setPopup',{tabId:tab.id,popup:'popup.html'});
+      await apiCall(chrome.action,'openPopup',{windowId:tab.windowId});
+    }catch(___){}
+  }
+}
+if(chrome.action?.onClicked)chrome.action.onClicked.addListener(togglePanel);
+if(chrome.tabs?.onUpdated)chrome.tabs.onUpdated.addListener((id,change,tab)=>{
+  if(change.url||change.status==='loading'||change.status==='complete')syncActionForTab(tab);
+});
+if(chrome.tabs?.onActivated)chrome.tabs.onActivated.addListener(info=>{
+  apiCall(chrome.tabs,'get',info.tabId).then(syncActionForTab).catch(()=>{});
+});
+chrome.runtime.onInstalled.addListener(syncAllTabs);
+chrome.runtime.onStartup.addListener(syncAllTabs);
+syncAllTabs();

@@ -164,7 +164,8 @@ document.addEventListener('DOMContentLoaded', function() {
     chrome.tabs.create({ url: ssoUrl }, function() {
       loginBtn.disabled = false;
       loginBtn.textContent = 'Авторизоваться через msgtp';
-      window.close();
+      if (window.top !== window) window.parent.postMessage({ lgsPanel: 'close' }, '*');
+      else window.close();
     });
   });
 
@@ -1299,4 +1300,11 @@ async function initScripts() {
   initSettings();
   initTheme();
   initScripts();
+
+  // Внутри плавающей панели сообщаем странице нужную высоту.
+  if (window.top !== window && typeof ResizeObserver === 'function') {
+    const report = () => window.parent.postMessage({ lgsPanel: 'size', h: document.documentElement.scrollHeight }, '*');
+    new ResizeObserver(report).observe(document.body);
+    report();
+  }
 });

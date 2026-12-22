@@ -154,7 +154,8 @@
         "recent-tabs.js",
         "task-map-status.js",
         "task-status.js",
-        "content.js"
+        "content.js",
+        "panel.js"
       ],
       "run_at": "document_end"
     },
@@ -308,6 +309,33 @@
         "https://*.langame.ru/*",
         "https://*.langame.com/*"
       ]
+    },
+    {
+      "resources": [
+        "popup.html"
+      ],
+      "matches": [
+        "*://*.langame.com/*",
+        "*://*.langame.ru/*",
+        "*://*.langame.net/*",
+        "*://*.langame.org/*",
+        "*://*.cls.com/*",
+        "*://*.cls.ru/*",
+        "*://*.cls.net/*",
+        "*://*.cls.org/*",
+        "*://*.langamesoft.ru/*",
+        "*://*.langamesoftware.ru/*",
+        "*://*.langamecloud.ru/*",
+        "*://*.langamesftw.ru/*",
+        "*://*.langame-pr.ru/*",
+        "*://*.cls.expert/*",
+        "*://*.langamepro.ru/*",
+        "*://*.langame.global/*",
+        "*://*.langame-soft.ru/*",
+        "*://*.langame-server.ru/*",
+        "*://*.f5center.com/*"
+      ],
+      "use_dynamic_url": true
     }
   ],
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA0tKEavCzul/UEDisSMN2HX5zICzDXrHh7q0owl1nAyE+4dvb+Ljyi/+0MY1DiITKZX1DP+j8xrlA8S4jxhjsxjMGpbbkoqbgSJotlNE2umKqNsGgokmcferEN8EMmDX7ud17ALUoIxvUakjxmB86eW20Tca1aCho6R6wgVY9JetXr3fjbRNl5jS3+9/f/x7znmZtshX1aGRwK6ez8WiT/ac+0Ogc9TJf64cL9xAkJAMAU+zaShsMgdHwjOizybcJOymBIO6Hiy/MVswHchwQJsWW9Hc/bCqLzqCXsDrUqLt/0mrvAbd48R2kI5p597PAWULdfOT6q4FeOTlK1Cb4kQIDAQAB"
