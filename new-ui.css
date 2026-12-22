@@ -2533,10 +2533,11 @@ html.lgs-new-ui .layout__header > .header .row {
 
 html.lgs-new-ui .header .global-search-trigger,
 html.lgs-new-ui .layout__header .global-search-trigger {
-  background: #3a3c42 !important;
-  background-color: #3a3c42 !important;
-  border: 0 !important;
-  border-radius: 5px !important;
+  /* как «Поиск по меню» в сайдбаре */
+  background: #1e1e1e !important;
+  background-color: #1e1e1e !important;
+  border: 1px solid #3a3a3a !important;
+  border-radius: 8px !important;
   box-shadow: none !important;
   outline: none !important;
   color: #f3f4f6 !important;
@@ -2544,17 +2545,21 @@ html.lgs-new-ui .layout__header .global-search-trigger {
 
 html.lgs-new-ui .header .global-search-trigger:hover,
 html.lgs-new-ui .layout__header .global-search-trigger:hover {
-  background: #464952 !important;
-  background-color: #464952 !important;
+  background: #262626 !important;
+  background-color: #262626 !important;
+  border-color: #52555e !important;
 }
 
 html.lgs-new-ui .header .global-search-trigger:focus-visible,
 html.lgs-new-ui .layout__header .global-search-trigger:focus-visible {
-  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.35) !important;
+  border-color: #636773 !important;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.2) !important;
 }
 
 html.lgs-new-ui .header .global-search-trigger kbd,
 html.lgs-new-ui .layout__header .global-search-trigger kbd {
-  background: transparent !important;
-  border-color: rgba(255, 255, 255, 0.28) !important;
+  background: #2a2a2a !important;
+  border: 1px solid #3a3a3a !important;
+  border-radius: 5px !important;
+  color: #c9c9c9 !important;
 }
