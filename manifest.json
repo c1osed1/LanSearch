@@ -1,9 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "Lan-Search",
+  "name": "LanSearch",
   "version": "2.1.1",
-  "description": "LanVNC, автовход, оптимизация. @qsoulmain @wintercausespain @Mouranth",
-  "author": "GlobalSearch Team",
+  "description": "Инструменты кабинета LANGAME: тарифы, LanVNC, скрипты, интерфейс и вход через msgtp.",
+  "author": "LANGAME Labs",
   "homepage_url": "https://github.com/c1osed1/LanSearch",
   "permissions": [
     "scripting",
@@ -26,7 +26,7 @@
     ]
   },
   "action": {
-    "default_title": "Добавить поиск по меню",
+    "default_title": "Открыть LanSearch",
     "default_popup": "popup.html"
   },
   "icons": {
