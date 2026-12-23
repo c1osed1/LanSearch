@@ -176,6 +176,12 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
       }
       loginBtn.disabled = false;
+      if (state.devMode && !wikiAPI.isAuthenticated()) {
+        // Wiki без токена недоступна, поэтому открываем «Скрипты»
+        document.querySelector('.tab[data-tab="scripts"]').click();
+        showMainContent({ username: 'Dev режим' });
+        return;
+      }
       if (state.ok && wikiAPI.isAuthenticated()) {
         const user = state.user || wikiAPI.getUser();
         showMainContent(user);

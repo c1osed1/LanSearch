@@ -1,4 +1,4 @@
-/* global chrome, LanSearchIntegrity */
+/* global chrome, LanSearchIntegrity, DEV_MODE */
 (function (root) {
   const API = 'https://msgtp.langame.ru';
   const SESSION_KEY = 'lansearchSessionToken';
@@ -117,6 +117,10 @@
   }
 
   async function refreshReleaseGate() {
+    if (DEV_MODE) {
+      await syncUpdateBanners({ matches: true });
+      return releaseGate;
+    }
     try {
       const integrity = await LanSearchIntegrity.collectIntegrity();
       await syncUpdateBanners(integrity);
@@ -263,12 +267,17 @@
   }
 
   async function clearLocalAuth() {
-    unlocked = false;
+    unlocked = DEV_MODE;
     await storageRemove([SESSION_KEY, 'wikiToken', 'wikiUser', 'msgtpSessionToken']);
-    await queueScripts(unregisterScripts);
+    if (!DEV_MODE) await queueScripts(unregisterScripts);
   }
 
   async function verifyStoredSession() {
+    if (DEV_MODE) {
+      unlocked = true;
+      await registerScripts();
+      return true;
+    }
     const stored = await storageGet([SESSION_KEY]);
     const token = stored[SESSION_KEY];
     if (!token) return false;
@@ -337,6 +346,12 @@
   }
 
   async function getAuthState() {
+    if (DEV_MODE) {
+      await syncUpdateBanners({ matches: true });
+      await syncAuthState();
+      const { wikiUser } = await storageGet(['wikiUser']);
+      return { ok: true, matches: true, devMode: true, user: wikiUser || null };
+    }
     const integrity = await LanSearchIntegrity.collectIntegrity().catch((error) => ({
       matches: false,
       error: String(error && error.message ? error.message : error),

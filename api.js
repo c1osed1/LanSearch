@@ -109,7 +109,9 @@ class WikiAPI {
             chrome.storage.local.remove(['wikiToken', 'wikiUser']);
           }
         } catch (_) {}
-        throw new Error('Сессия истекла. Пожалуйста, войдите снова.');
+        throw new Error(token
+          ? 'Сессия истекла. Пожалуйста, войдите снова.'
+          : 'Для доступа к Wiki нужна авторизация.');
       }
       
       const error = await response.json().catch(() => ({
