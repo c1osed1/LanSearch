@@ -1066,6 +1066,9 @@
           zoneId: zone.id
         }));
         if (!state.open || state.tab !== 'overview') return;
+        if (loaded.every((periods) => !periods?.length)) {
+          blocks.push(el('p', { class: 'preview-note', text: 'У этого клуба цены для тарифа не заданы. Выберите другой клуб слева.' }));
+        }
         zones.forEach((zone, index) => {
           const periods = loaded[index] || [];
           const covered = new Set(periods.filter(p => p.group_id != null).map(p => p.group_id));
@@ -1100,12 +1103,15 @@
   function renderOverview() {
     const data = catalog();
     const clubs = data.clubs;
-    const tabs = el('div', { class: 'club-tabs' });
-    if (!state.overviewDraft && clubs.length > 1) {
+    const pickClub = !state.overviewDraft && clubs.length > 1;
+
+    let aside = null;
+    if (pickClub) {
+      const list = el('div', { class: 'club-list' });
       for (const club of clubs) {
-        tabs.appendChild(el('button', {
+        list.appendChild(el('button', {
           type: 'button',
-          class: club.id === state.overviewClubId ? 'tab on' : 'tab',
+          class: club.id === state.overviewClubId ? 'club-item on' : 'club-item',
           text: club.name,
           onClick: () => {
             state.overviewClubId = club.id;
@@ -1114,7 +1120,22 @@
           }
         }));
       }
+      const filter = () => {
+        const q = norm(state.clubQuery || '');
+        [...list.children].forEach((node) => { node.hidden = Boolean(q) && !norm(node.textContent).includes(q); });
+      };
+      filter();
+      aside = el('aside', { class: 'card clubs' }, [
+        el('input', {
+          class: 'search',
+          placeholder: `Поиск клуба · ${clubs.length}`,
+          value: state.clubQuery || '',
+          onInput: (e) => { state.clubQuery = e.target.value; filter(); }
+        }),
+        list
+      ]);
     }
+
     const box = el('div', { class: 'stack' }, [
       el('div', { class: 'grid2' }, [
         el('label', null, ['Тариф', el('select', {
@@ -1129,17 +1150,21 @@
           'Показать шаблон, а не живые цены'
         ])
       ]),
-      tabs,
-      el('div', { class: 'row' }, [
-        el('span', { id: 'overview-stat', class: 'muted' }),
-        el('button', {
-          class: 'ghost',
-          type: 'button',
-          text: 'Применить шаблон ко всем зонам',
-          onClick: () => withBusy(runApplyTemplate)
-        })
-      ]),
-      el('div', { id: 'overview-matrix', class: 'matrix-wrap stack' }, ['Загружаю линейки…'])
+      el('div', { class: pickClub ? 'overview' : 'overview wide' }, [
+        aside,
+        el('div', { class: 'stack' }, [
+          el('div', { class: 'row between' }, [
+            el('span', { id: 'overview-stat', class: 'muted' }),
+            el('button', {
+              class: 'ghost',
+              type: 'button',
+              text: 'Применить шаблон ко всем зонам',
+              onClick: () => withBusy(runApplyTemplate)
+            })
+          ]),
+          el('div', { id: 'overview-matrix', class: 'stack' }, ['Загружаю линейки…'])
+        ])
+      ])
     ]);
     queueMicrotask(fillOverview);
     return box;
@@ -1163,17 +1188,26 @@
       ]));
     }
     return el('div', { class: 'stack' }, [
-      el('p', { class: 'lead', text: 'Данные читаются из Master API, без обхода ячеек на странице. Можно выгрузить несколько тарифов и зон сразу.' }),
-      el('div', { class: 'row' }, [
-        el('button', { type: 'button', class: 'ghost', text: 'Все тарифы', onClick: () => { data.tariffs.forEach(t => state.exportTariffIds.add(t.id)); render(); } }),
-        el('button', { type: 'button', class: 'ghost', text: 'Снять тарифы', onClick: () => { state.exportTariffIds.clear(); render(); } }),
-        el('button', { type: 'button', class: 'ghost', text: 'Все зоны', onClick: () => { allPairs().forEach(p => state.exportPairs.add(pairKey(p.clubId, p.zoneId))); render(); } }),
-        el('button', { type: 'button', class: 'ghost', text: 'Снять зоны', onClick: () => { state.exportPairs.clear(); render(); } })
-      ]),
+      el('p', { class: 'lead', text: 'Выгрузите несколько тарифов и зон в один CSV.' }),
       el('div', { class: 'split' }, [
-        el('div', null, [el('h3', { text: 'Тарифы' }), tariffs]),
-        el('div', null, [
-          el('h3', { text: 'Клубы и зоны' }),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'row between' }, [
+            el('h3', { text: 'Тарифы' }),
+            el('div', { class: 'row' }, [
+              el('button', { type: 'button', class: 'ghost sm', text: 'Все', onClick: () => { data.tariffs.forEach(t => state.exportTariffIds.add(t.id)); render(); } }),
+              el('button', { type: 'button', class: 'ghost sm', text: 'Снять', onClick: () => { state.exportTariffIds.clear(); render(); } })
+            ])
+          ]),
+          tariffs
+        ]),
+        el('div', { class: 'card' }, [
+          el('div', { class: 'row between' }, [
+            el('h3', { text: 'Клубы и зоны' }),
+            el('div', { class: 'row' }, [
+              el('button', { type: 'button', class: 'ghost sm', text: 'Все', onClick: () => { allPairs().forEach(p => state.exportPairs.add(pairKey(p.clubId, p.zoneId))); render(); } }),
+              el('button', { type: 'button', class: 'ghost sm', text: 'Снять', onClick: () => { state.exportPairs.clear(); render(); } })
+            ])
+          ]),
           el('input', {
             class: 'search',
             placeholder: 'Поиск клуба или зоны',
@@ -1409,7 +1443,7 @@
   function renderPrices() {
     const data = catalog();
     const box = el('div', { class: 'stack' }, [
-      el('p', { class: 'lead', text: 'Массово меняет цены через API. Ниже линейка первой выбранной зоны: сейчас и как станет.' }),
+      el('p', { class: 'lead', text: 'Массово меняет цены. Ниже линейка первой выбранной зоны: сейчас и как станет.' }),
       el('div', { class: 'grid3' }, [
         el('label', null, ['Тариф', el('select', {
           onChange: (e) => { state.priceTariffId = Number(e.target.value); render(); }
@@ -1433,7 +1467,7 @@
         }),
         'Менять шаблон, а не живые цены'
       ]),
-      state.priceDraft ? null : clubZonePicker(state.pricePairs, render, ''),
+      state.priceDraft ? null : el('div', { class: 'card' }, [el('h3', { text: 'Клубы и зоны' }), clubZonePicker(state.pricePairs, render, '')]),
       el('div', { class: 'grid3' }, [
         el('label', null, ['Действие', el('select', {
           onChange: (e) => { state.priceMode = e.target.value; render(); }
@@ -1567,7 +1601,7 @@
       ['copy', 'Копирование']
     ];
     const body = el('div', { class: 'body' });
-    if (state.loading) body.appendChild(el('div', { class: 'empty', text: 'Загружаю тарифы из Master API…' }));
+    if (state.loading) body.appendChild(el('div', { class: 'empty', text: 'Загружаю тарифы…' }));
     else if (!state.catalog) body.appendChild(el('div', { class: 'empty', text: state.error || 'Нет данных' }));
     else if (state.tab === 'overview') body.appendChild(renderOverview());
     else if (state.tab === 'export') body.appendChild(renderExport());
@@ -1603,8 +1637,20 @@
       state.error ? el('pre', { class: 'error', text: state.error }) : null,
       body,
       progress,
-      el('footer', { class: 'foot', text: state.status || 'Master API · /tariffs' })
+      el('footer', { class: 'foot', text: state.status || 'Готово к работе' })
     ]);
+  }
+
+  const SCROLLERS = ['.body', '.club-list', '.tree', '.tariff-list'];
+
+  function siteIsDark() {
+    for (const node of [document.body, document.documentElement]) {
+      const rgb = node && getComputedStyle(node).backgroundColor.match(/[\d.]+/g);
+      if (rgb && (rgb.length < 4 || Number(rgb[3]) > 0)) {
+        return 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2] < 128;
+      }
+    }
+    return false;
   }
 
   function render() {
@@ -1616,6 +1662,10 @@
       root.replaceChildren();
       return;
     }
+    host.toggleAttribute('data-dark', siteIsDark());
+    const wasOpen = Boolean(root.querySelector('.scrim'));
+    const scroll = SCROLLERS.map(sel => root.querySelector(sel)?.scrollTop || 0);
+    const tabKept = root.querySelector('.panel')?.dataset.tab === state.tab;
     const fab = el('button', {
       type: 'button',
       class: 'fab',
@@ -1628,93 +1678,127 @@
       }
     });
     root.replaceChildren(fab);
-    if (state.open) root.appendChild(renderPanel());
+    if (!state.open) return;
+    const panel = renderPanel();
+    panel.dataset.tab = state.tab;
+    root.appendChild(el('div', {
+      class: wasOpen ? 'scrim' : 'scrim enter',
+      onClick: (event) => {
+        if (event.target === event.currentTarget && !state.busy) { state.open = false; render(); }
+      }
+    }, [panel]));
+    if (tabKept) SCROLLERS.forEach((sel, i) => { const node = root.querySelector(sel); if (node) node.scrollTop = scroll[i]; });
   }
 
   const style = document.createElement('style');
   style.textContent = `
-    :host { all: initial; }
-    * { box-sizing: border-box; font-family: Inter, ui-sans-serif, system-ui, sans-serif; }
+    :host {
+      all: initial;
+      --primary: #c83232; --surface: #ffffff; --soft: #f4f4f5; --sunken: #f9fafb;
+      --text: #18181b; --muted: #71717a; --line: rgba(24,24,27,.10); --hover: rgba(24,24,27,.06);
+      --font: 'SF Pro Display', system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+      --ease: cubic-bezier(.2,.8,.2,1);
+      color-scheme: light;
+    }
+    :host([data-dark]) {
+      --surface: #171717; --soft: #212121; --sunken: #1a1a1a;
+      --text: #f4f4f5; --muted: #a1a1aa; --line: rgba(255,255,255,.10); --hover: rgba(255,255,255,.07);
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; font-family: var(--font); }
+    button, input, select { font: inherit; font-size: 13px; color: var(--text); }
+    button { cursor: pointer; }
+    button:disabled { opacity: .4; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
     .fab {
       position: fixed; left: 18px; bottom: 18px; z-index: 2147483000;
-      border: 0; border-radius: 999px; padding: 12px 16px; cursor: pointer;
-      background: #0f766e; color: #ecfeff; font-weight: 700; letter-spacing: .02em;
-      box-shadow: 0 10px 30px rgba(15, 118, 110, .35);
+      height: 40px; padding: 0 18px; border: 0; border-radius: 10px;
+      background: var(--primary); color: #fff; font-weight: 650;
+      box-shadow: 0 10px 30px rgba(0,0,0,.18); transition: transform 100ms var(--ease);
     }
+    .fab:active, .primary:active, .ghost:active { transform: scale(.97); }
+    .scrim { position: fixed; inset: 0; z-index: 2147483001; display: grid; place-items: center; padding: 24px; background: rgba(0,0,0,.42); }
     .panel {
-      position: fixed; left: 18px; bottom: 72px; z-index: 2147483001;
-      width: min(1120px, calc(100vw - 36px)); height: min(84vh, 900px);
+      width: min(1120px, 100%); height: min(860px, 100%); min-height: 0;
       display: flex; flex-direction: column; overflow: hidden;
-      background: #0b1220; color: #e5eefc; border: 1px solid #243049; border-radius: 18px;
-      box-shadow: 0 24px 80px rgba(0,0,0,.45);
+      background: var(--surface); color: var(--text); border-radius: 16px; font-size: 13px;
+      box-shadow: 0 24px 80px rgba(0,0,0,.28);
     }
-    .head, .foot, .tabs { padding: 12px 16px; }
-    .head { display: flex; justify-content: space-between; gap: 12px; align-items: center; border-bottom: 1px solid #243049; }
-    .tabs { display: flex; gap: 6px; border-bottom: 1px solid #243049; }
-    .tab, .ghost, .primary, select, input, button { font: inherit; }
-    .tab, .ghost, .primary {
-      border: 1px solid #334155; background: #111827; color: #e5eefc;
-      border-radius: 10px; padding: 7px 11px; cursor: pointer;
-    }
-    .tab.on, .primary { background: #0f766e; border-color: #0f766e; }
-    .primary { width: fit-content; font-weight: 700; }
-    .body { padding: 16px; overflow: auto; flex: 1; }
-    .foot { border-top: 1px solid #243049; color: #94a3b8; font-size: 12px; }
-    .muted, .lead { color: #94a3b8; }
-    .lead { margin: 0 0 8px; line-height: 1.45; }
-    h3 { margin: 0 0 8px; font-size: 14px; }
-    .stack { display: flex; flex-direction: column; gap: 12px; }
+    .scrim.enter { animation: fade 180ms var(--ease); }
+    .scrim.enter .panel { animation: rise 220ms var(--ease); }
+    @keyframes fade { from { opacity: 0; } }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.985); } }
+    .head { display: flex; justify-content: space-between; gap: 12px; align-items: center; padding: 16px 20px 12px; }
+    .head strong { font-size: 18px; font-weight: 700; letter-spacing: -.02em; }
+    .tabs { display: flex; gap: 2px; margin: 0 20px; padding: 3px; border-radius: 12px; background: var(--soft); width: fit-content; max-width: calc(100% - 40px); overflow-x: auto; flex: none; }
+    .tab { height: 30px; padding: 0 14px; border: 0; border-radius: 9px; background: transparent; color: var(--muted); font-weight: 560; white-space: nowrap; }
+    .tab:hover { color: var(--text); }
+    .tab.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+    .ghost, .primary { height: 34px; padding: 0 14px; border: 0; border-radius: 10px; font-weight: 560; transition: transform 100ms var(--ease), background 120ms var(--ease); }
+    .ghost { background: var(--soft); }
+    .ghost:hover:not(:disabled) { background: var(--hover); }
+    .ghost.sm { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 8px; }
+    .primary { width: fit-content; background: var(--primary); color: #fff; }
+    .body { padding: 16px 20px 20px; overflow: auto; flex: 1; min-height: 0; }
+    .foot { border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; padding: 9px 20px; }
+    .muted, .lead { color: var(--muted); }
+    .lead { margin: 0; line-height: 1.45; }
+    h3 { margin: 0; font-size: 13px; font-weight: 650; }
+    .stack { display: flex; flex-direction: column; gap: 14px; }
     .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    .grid2, .grid3, .split { display: grid; gap: 12px; }
-    .grid2, .split { grid-template-columns: 1fr 1fr; }
-    .grid3 { grid-template-columns: 1fr 1fr 1fr; }
-    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: #cbd5e1; }
-    .check { flex-direction: row; align-items: center; gap: 8px; }
+    .between { justify-content: space-between; }
+    .grid2, .grid3, .split { display: grid; gap: 14px; align-items: end; }
+    .grid2, .split { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+    .split { align-items: start; }
+    .grid3 { grid-template-columns: repeat(3, minmax(0,1fr)); }
+    label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); }
+    .check, .club, .zone { flex-direction: row; align-items: center; gap: 8px; min-height: 30px; font-size: 13px; color: var(--text); cursor: pointer; }
+    input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--primary); }
     select, input[type="number"], input.search, input[type="file"] {
-      width: 100%; border: 1px solid #334155; background: #111827; color: #e5eefc;
-      border-radius: 10px; padding: 8px 10px;
+      width: 100%; height: 36px; border: 1px solid var(--line); background: var(--surface);
+      border-radius: 10px; padding: 0 10px;
     }
-    .tree { max-height: 280px; overflow: auto; border: 1px solid #243049; border-radius: 12px; padding: 8px; }
-    .club { font-weight: 700; margin-top: 6px; }
-    .zones { margin: 4px 0 8px 22px; display: grid; gap: 4px; }
-    .tariff-list { display: grid; gap: 6px; max-height: 280px; overflow: auto; }
+    input[type="file"] { padding: 6px 10px; }
+    .card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 14px; border-radius: 14px; background: var(--sunken); border: 1px solid var(--line); }
+    .tree, .tariff-list { max-height: 300px; overflow: auto; }
+    .tariff-list { display: flex; flex-direction: column; }
+    .club { display: flex; font-weight: 650; }
+    .zones { margin: 0 0 6px 24px; display: flex; flex-direction: column; }
+    .overview { display: grid; grid-template-columns: 240px minmax(0,1fr); gap: 16px; align-items: start; }
+    .overview.wide { grid-template-columns: minmax(0,1fr); }
+    .clubs { position: sticky; top: 0; gap: 8px; }
+    .club-list { display: flex; flex-direction: column; gap: 2px; max-height: 440px; overflow: auto; }
+    .club-item { flex: none; min-height: 32px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; text-align: left; overflow-wrap: anywhere; }
+    .club-item:hover { background: var(--hover); }
+    .club-item.on { background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); font-weight: 650; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td { border-bottom: 1px solid #243049; padding: 8px; text-align: left; vertical-align: top; }
-    .chip { display: inline-block; margin: 0 6px 6px 0; padding: 4px 8px; border-radius: 999px; background: #132033; }
-    .gname { display: flex; align-items: center; gap: 8px; }
-    .gname i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
-    .error { white-space: pre-wrap; margin: 0; padding: 10px 16px; background: #3f1d1d; color: #fecaca; }
-    .progress { padding: 0 16px 10px; }
-    .bar { height: 6px; background: #2dd4bf; border-radius: 99px; }
-    .empty { padding: 40px 8px; color: #94a3b8; }
-    .club-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
-    .ruler {
-      display: flex; flex-direction: column; gap: 8px; padding: 12px;
-      border: 1px solid #243049; border-radius: 12px; background: #0f172a; overflow-x: auto;
-    }
+    th { color: var(--muted); font-weight: 560; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: middle; }
+    .error { white-space: pre-wrap; margin: 12px 20px 0; padding: 8px 12px; border-radius: 8px; background: color-mix(in srgb, #e03131 14%, transparent); }
+    .progress { padding: 0 20px 10px; color: var(--muted); font-size: 12px; }
+    .bar { height: 4px; margin-bottom: 6px; background: var(--primary); border-radius: 99px; }
+    .empty { padding: 48px 8px; text-align: center; color: var(--muted); }
+    .ruler { display: flex; flex-direction: column; gap: 8px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; overflow-x: auto; flex: none; }
     .ruler-head { display: flex; justify-content: space-between; gap: 8px; align-items: center; flex-wrap: wrap; }
     .ruler-title { margin: 0; font-size: 13px; font-weight: 650; display: inline-flex; gap: 8px; align-items: center; }
-    .badge { padding: 2px 8px; border-radius: 999px; background: #3f1d1d; color: #fecaca; font-size: 11px; }
-    .hours, .ruler-row { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: 8px; min-width: 760px; }
-    .hours { grid-template-columns: repeat(24, minmax(0, 1fr)) 88px; font-size: 10px; color: #64748b; text-align: center; padding-left: 22px; }
-    .hours-end { text-align: left; }
+    .badge { padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--primary) 13%, transparent); color: var(--primary); font-size: 11px; font-weight: 560; }
+    .hours, .ruler-row { display: grid; grid-template-columns: minmax(0, 1fr) 96px; gap: 10px; min-width: 660px; }
+    .hours { grid-template-columns: repeat(24, minmax(0, 1fr)) 96px; gap: 0; column-gap: 0; font-size: 10px; color: var(--muted); text-align: center; padding-left: 22px; }
+    .hours-end { text-align: left; padding-left: 10px; }
     .ruler-row { align-items: center; }
     .stack-lanes { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
     .lane { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 6px; align-items: center; }
-    .lane-icon { font-size: 11px; color: #94a3b8; text-align: center; }
-    .lane-track { display: flex; gap: 2px; min-height: 24px; border-radius: 6px; overflow: hidden; background: #1e293b; }
-    .seg { min-width: 0; padding: 0 2px; font-size: 10px; line-height: 24px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .seg.filled { border-radius: 4px; }
+    .lane-icon { font-size: 11px; color: var(--muted); text-align: center; }
+    .lane-track { display: flex; gap: 2px; min-height: 26px; border-radius: 8px; overflow: hidden; background: var(--soft); }
+    .seg { min-width: 0; padding: 0 2px; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; text-align: center; line-height: 26px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .seg.filled { border-radius: 6px; }
     .lane-visible .seg.filled { opacity: .55; }
-    .seg.lit { box-shadow: inset 0 0 0 1px rgba(255,255,255,.45), 0 0 0 2px rgba(45,212,191,.35); z-index: 1; }
-    .ruler-label { font-size: 11px; color: #cbd5e1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .copy-preview { margin-top: 4px; }
-    .preview-note { margin: 0; padding: 12px; border-radius: 10px; background: #111827; color: #94a3b8; font-size: 12px; }
-    .preview-arrow {
-      align-self: center; padding: 4px 12px; border-radius: 999px; background: #132033;
-      color: #99f6e4; font-size: 11px; font-weight: 700;
-    }
-    @media (max-width: 800px) { .grid2, .grid3, .split { grid-template-columns: 1fr; } }
+    .seg.lit { box-shadow: inset 0 0 0 2px var(--text); }
+    .ruler-label { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .preview-note { margin: 0; padding: 12px; border-radius: 10px; background: var(--sunken); color: var(--muted); font-size: 12px; }
+    .preview-arrow { align-self: center; padding: 4px 12px; border-radius: 999px; background: var(--soft); color: var(--muted); font-size: 11px; font-weight: 650; }
+    @media (max-width: 800px) { .grid2, .grid3, .split, .overview { grid-template-columns: minmax(0,1fr); } .clubs { position: static; } .club-list { max-height: 180px; } }
+    @media (prefers-reduced-motion: reduce) { .scrim.enter, .scrim.enter .panel { animation: none; } }
   `;
 
   root = document.createElement('div');
@@ -1731,6 +1815,9 @@
 
   lastPath = location.pathname;
   render();
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && state.open && !state.busy) { state.open = false; render(); }
+  });
   setInterval(syncPath, 400);
   window.addEventListener('popstate', syncPath);
 })();
