@@ -56,6 +56,9 @@
     const isAutoSwapExclusionsPage = path.includes('/freenas_auto_swap_exclusions');
     const isLockersSettingsPage = path.includes('/lockers_settings');
     const isProductsListPage = path.includes('/products_list');
+    root.classList.toggle('lgs-page-auto-swap-config', /(?:^|\/)freenas_auto_swap_config(?:\/|$)/.test(path));
+    root.classList.toggle('lgs-page-freenas-wrap', /(?:^|\/)freenas_wrap(?:\/|$)/.test(path));
+    root.classList.toggle('lgs-page-products-invent', /(?:^|\/)products_invent(?:\/|$)/.test(path));
     document.documentElement.classList.toggle('lgs-page-auto-swap-exclusions', isAutoSwapExclusionsPage);
     document.documentElement.classList.toggle('lgs-page-lockers-settings', isLockersSettingsPage);
     document.documentElement.classList.toggle('lgs-page-products-list', isProductsListPage);

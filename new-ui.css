@@ -2254,6 +2254,190 @@ html.lgs-page-lockers-settings [role='cell'] {
 
 
 /* =========================================================
+   /freenas_auto_swap_config/ — разделы настроек карточками в несколько колонок.
+   Классы lgs-asc-* расставляет content.js, плюс CSS-подстраховка на ширину контейнера.
+   ========================================================= */
+html[data-theme].lgs-page-auto-swap-config :is(.col-6, .col-sm-6, .col-md-6, .col-lg-6, .col-xl-6, .col-md-7, .col-lg-7, .col-xl-7, .col-md-8, .col-lg-8) {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-wrap {
+  flex: 1 1 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-list {
+  display: block !important;
+  width: 100% !important;
+  max-width: none !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  columns: 3 430px;
+  column-gap: 16px;
+  --bs-table-bg: transparent;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-list > :is(thead, colgroup),
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-head,
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-sep {
+  display: none !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-group {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  break-inside: avoid;
+  page-break-inside: avoid;
+  margin: 0 0 16px !important;
+  padding: 10px 16px 12px !important;
+  background: var(--bg-secondary, #1c1c1c) !important;
+  border: 1px solid var(--border-color, #2c2c2c) !important;
+  border-radius: 8px !important;
+  box-sizing: border-box !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-section {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 0 6px !important;
+  padding: 2px 0 8px !important;
+  font-size: 14px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em;
+  color: var(--text-primary, #f0f0f0) !important;
+  border: 0 !important;
+  border-bottom: 1px solid var(--border-color, #2e2e2e) !important;
+  background: transparent !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-sublist {
+  display: block !important;
+  width: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  background: transparent !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-sublist > tbody {
+  display: block !important;
+  width: 100% !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row {
+  display: grid !important;
+  grid-template-columns: minmax(0, 1fr) minmax(135px, 210px);
+  column-gap: 14px;
+  align-items: center !important;
+  min-height: 36px;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0 !important;
+  padding: 6px 0 !important;
+  border: 0 !important;
+  border-top: 1px solid rgba(128, 128, 128, 0.14) !important;
+  background: transparent !important;
+  box-sizing: border-box !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-section + .lgs-asc-row,
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-group > .lgs-asc-row:first-of-type,
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-sublist .lgs-asc-row:first-child {
+  border-top: 0 !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row.lgs-asc-row--toggle {
+  grid-template-columns: minmax(0, 1fr) auto !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row.lgs-asc-row--3col {
+  grid-template-columns: minmax(0, 1fr) minmax(115px, 175px) auto !important;
+  column-gap: 8px;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row.lgs-asc-row--1col {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 12px;
+}
+html[data-theme].lgs-page-auto-swap-config :is(.lgs-asc-row, .lgs-asc-section) > *,
+html[data-theme].lgs-page-auto-swap-config :is(.lgs-asc-row, .lgs-asc-section) > :is(td, th) {
+  background-color: transparent !important;
+  display: block;
+  flex: none !important;
+  width: auto !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  line-height: 1.35;
+  white-space: normal !important;
+  text-align: left !important;
+  background: transparent !important;
+  box-sizing: border-box !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row > :first-child {
+  font-size: 13px;
+  padding-right: 4px !important;
+  overflow-wrap: break-word;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row:not(.lgs-asc-row--toggle):not(.lgs-asc-row--1col) > :nth-child(2) {
+  display: flex !important;
+  align-items: center !important;
+  gap: 6px;
+  width: 100% !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row.lgs-asc-row--toggle > :last-child {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row :is(input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]), select) {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 32px !important;
+  padding: 4px 8px !important;
+  font-size: 13px !important;
+  box-sizing: border-box !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row :is(button, .btn) {
+  flex: 0 0 auto !important;
+  height: 32px !important;
+  min-width: 32px !important;
+  padding: 0 8px !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  margin: 0 !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-section > :empty {
+  display: none;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row :is(.input-group, .form-check, .form-switch, form) {
+  margin-top: 0 !important;
+  margin-bottom: 0 !important;
+}
+html[data-theme].lgs-page-auto-swap-config .lgs-asc-row .input-group {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  gap: 6px;
+  width: 100% !important;
+}
+@media (max-width: 1180px) {
+  html[data-theme].lgs-page-auto-swap-config .lgs-asc-list {
+    columns: 2 380px;
+  }
+}
+@media (max-width: 780px) {
+  html[data-theme].lgs-page-auto-swap-config .lgs-asc-list {
+    columns: 1 auto;
+  }
+  html[data-theme].lgs-page-auto-swap-config .lgs-asc-row {
+    grid-template-columns: minmax(0, 1fr) minmax(120px, 170px);
+  }
+}
+
+
+/* =========================================================
    /products_list/ — жёсткая фиксация 100% ширины DataTables 2
    (перебиваем inline <col style="width:...px; min-width:...px"> и .dt-scroll-headInner width: 2414px),
    аккуратные теги артикулов и миниатюрные круглые кнопки действий без полосы справа
