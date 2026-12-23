@@ -39,7 +39,7 @@
     '*://global.langame.ru/*',
     '*://*.global.langame.ru/*',
   ];
-  const PC_MATCHES = HOST_MATCHES.map((pattern) => pattern.replace('/*', '/*all_clubs_pc*'));
+  const PC_MATCHES = HOST_MATCHES.map((pattern) => pattern.replace(/\/\*$/, '/*all_clubs_pc*'));
 
   let unlocked = false;
   let syncInFlight = null;

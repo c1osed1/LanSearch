@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Lan-Search",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "LanVNC, автовход, оптимизация. @qsoulmain @wintercausespain @Mouranth",
   "author": "GlobalSearch Team",
   "homepage_url": "https://github.com/c1osed1/LanSearch",
