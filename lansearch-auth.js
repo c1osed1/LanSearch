@@ -2,15 +2,6 @@
 (function (root) {
   const API = 'https://msgtp.langame.ru';
   const SESSION_KEY = 'lansearchSessionToken';
-  const SCRIPT_IDS = [
-    'lgs-thushima',
-    'lgs-new-ui',
-    'lgs-theme-frames',
-    'lgs-main',
-    'lgs-tariff',
-    'lgs-lanvnc',
-    'lgs-chartjs',
-  ];
   const HOST_MATCHES = [
     '*://*.langame.com/*',
     '*://*.langame.ru/*',
@@ -44,6 +35,7 @@
 
   let unlocked = false;
   let syncInFlight = null;
+  let scriptsJob = Promise.resolve();
 
   function storageGet(keys) {
     return new Promise((resolve) => chrome.storage.local.get(keys, resolve));
@@ -149,21 +141,35 @@
     ]);
   }
 
-  async function unregisterScripts() {
-    try {
-      await chrome.scripting.unregisterContentScripts({ ids: SCRIPT_IDS });
-    } catch (_) {}
+  function queueScripts(task) {
+    const run = scriptsJob.then(task, task);
+    scriptsJob = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
-  async function registerScripts() {
-    await unregisterScripts();
-    await chrome.scripting.registerContentScripts(await contentScriptDefs());
+  async function unregisterScripts() {
+    const registered = await chrome.scripting.getRegisteredContentScripts();
+    const ids = registered
+      .map((script) => (script && typeof script.id === 'string' ? script.id : ''))
+      .filter(Boolean);
+    if (!ids.length) return;
+    await chrome.scripting.unregisterContentScripts({ ids });
+  }
+
+  function registerScripts() {
+    return queueScripts(async () => {
+      await unregisterScripts();
+      await chrome.scripting.registerContentScripts(await contentScriptDefs());
+    });
   }
 
   async function clearLocalAuth() {
     unlocked = false;
     await storageRemove([SESSION_KEY, 'wikiToken', 'wikiUser', 'msgtpSessionToken']);
-    await unregisterScripts();
+    await queueScripts(unregisterScripts);
   }
 
   async function verifyStoredSession() {
