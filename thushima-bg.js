@@ -112,53 +112,24 @@
       await chrome.declarativeNetRequest.updateSessionRules({
         removeRuleIds: [redirectId, corsId, cspId],
         addRules: [
-        {
-          id: redirectId,
-          priority: 2,
-          action: {
-            type: 'redirect',
-            redirect: {
-              regexSubstitution: DC3_ORIGIN + '/\\1',
+          {
+            id: cspId,
+            priority: 2,
+            action: {
+              type: 'modifyHeaders',
+              responseHeaders: [
+                { header: 'content-security-policy', operation: 'remove' },
+                { header: 'content-security-policy-report-only', operation: 'remove' },
+                { header: 'x-frame-options', operation: 'remove' },
+              ],
+            },
+            condition: {
+              tabIds: [tabId],
+              resourceTypes: ['main_frame', 'sub_frame'],
             },
           },
-          condition: {
-            tabIds: [tabId],
-            regexFilter: '^https?://[^/]+/(assets/.*|brand/.*|img/.*|favicon\\.svg|icons\\.svg)$',
-            resourceTypes: ['script', 'stylesheet', 'image', 'font', 'xmlhttprequest', 'other'],
-          },
-        },
-        {
-          id: corsId,
-          priority: 2,
-          action: {
-            type: 'modifyHeaders',
-            responseHeaders: [
-              { header: 'Access-Control-Allow-Origin', operation: 'set', value: '*' },
-            ],
-          },
-          condition: {
-            tabIds: [tabId],
-            urlFilter: '||dc3.effusion.ru/',
-            resourceTypes: ['script', 'stylesheet', 'image', 'font', 'xmlhttprequest', 'other'],
-          },
-        },
-        {
-          id: cspId,
-          priority: 2,
-          action: {
-            type: 'modifyHeaders',
-            responseHeaders: [
-              { header: 'content-security-policy', operation: 'remove' },
-              { header: 'content-security-policy-report-only', operation: 'remove' },
-            ],
-          },
-          condition: {
-            tabIds: [tabId],
-            resourceTypes: ['main_frame', 'sub_frame'],
-          },
-        },
-      ],
-    });
+        ],
+      });
     });
   }
 
@@ -193,32 +164,12 @@
     }));
   }
 
-  function dc3Url(path, search) {
-    const safePath = typeof path === 'string' && path.startsWith('/') ? path : '/';
-    const safeSearch = typeof search === 'string' ? search : '';
-    return DC3_ORIGIN + safePath + safeSearch;
-  }
-
   chrome.runtime.onMessage.addListener((message, sender, reply) => {
     if (!message || typeof message.type !== 'string') return;
     if (sender.id !== chrome.runtime.id) return;
 
     if (message.type === 'THUSHIMA_STATE') {
       isEnabled().then((enabled) => reply({ ok: true, enabled }), () => reply({ ok: false, enabled: false }));
-      return true;
-    }
-
-    if (message.type === 'THUSHIMA_HTML') {
-      (async () => {
-        if (!(await isEnabled())) return { ok: false, error: 'disabled' };
-        if (!sender.tab || !isClubUrl(sender.tab.url)) return { ok: false, error: 'tab' };
-        await installTabRules(sender.tab.id);
-        const response = await fetch(dc3Url(message.path, message.search), { cache: 'no-store' });
-        if (!response.ok) return { ok: false, error: 'HTTP ' + response.status };
-        const html = await response.text();
-        if (!html || html.indexOf('<') === -1) return { ok: false, error: 'empty' };
-        return { ok: true, html };
-      })().then(reply, (error) => reply({ ok: false, error: String(error && error.message ? error.message : error) }));
       return true;
     }
 
