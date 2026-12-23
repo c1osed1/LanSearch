@@ -45,10 +45,6 @@ document.addEventListener('DOMContentLoaded', function() {
   // Элементы интерфейса
   const authSection = document.getElementById('authSection');
   const loginBtn = document.getElementById('loginBtn');
-  const pawsBtn = document.getElementById('pawsBtn');
-  const manualAuthBlock = document.getElementById('manualAuthBlock');
-  const manualTokenInput = document.getElementById('manualTokenInput');
-  const manualTokenSubmit = document.getElementById('manualTokenSubmit');
   const authError = document.getElementById('authError');
   
   const accountInfo = document.getElementById('accountInfo');
@@ -109,15 +105,43 @@ document.addEventListener('DOMContentLoaded', function() {
     }
   }
 
+  function sendAuthMessage(type) {
+    return new Promise(function (resolve, reject) {
+      chrome.runtime.sendMessage({ type: type }, function (response) {
+        const err = chrome.runtime.lastError;
+        if (err) reject(new Error(err.message));
+        else resolve(response || {});
+      });
+    });
+  }
+
   // Проверка авторизации при загрузке
   async function checkAuth() {
     await syncAuthFromStorage();
-    if (wikiAPI.isAuthenticated()) {
-      const user = wikiAPI.getUser();
-      showMainContent(user);
-    } else {
+    try {
+      const state = await sendAuthMessage('LANSEARCH_AUTH_STATE');
+      if (!state.matches) {
+        showAuthForm();
+        loginBtn.disabled = true;
+        showAuthError(
+          'Нужна актуальная сборка LanSearch' +
+            (state.releaseVersion ? ' ' + state.releaseVersion : '') +
+            '. Скачайте последний ZIP с GitHub Releases.',
+        );
+        return;
+      }
+      loginBtn.disabled = false;
+      if (state.ok && wikiAPI.isAuthenticated()) {
+        const user = state.user || wikiAPI.getUser();
+        showMainContent(user);
+        return;
+      }
+    } catch (e) {
       showAuthForm();
+      showAuthError((e && e.message) ? e.message : 'Не удалось проверить сессию.');
+      return;
     }
+    showAuthForm();
   }
 
   // Показать форму авторизации
@@ -126,10 +150,6 @@ document.addEventListener('DOMContentLoaded', function() {
     accountInfo.classList.remove('visible');
     mainContent.style.display = 'none';
     authError.style.display = 'none';
-    if (manualAuthBlock) {
-      manualAuthBlock.style.display = 'none';
-      if (manualTokenInput) manualTokenInput.value = '';
-    }
   }
 
   // Показать основной контент
@@ -149,6 +169,7 @@ document.addEventListener('DOMContentLoaded', function() {
   // SSO: открыть страницу авторизации на msgtp
   loginBtn.addEventListener('click', function() {
     authError.style.display = 'none';
+    if (loginBtn.disabled) return;
     loginBtn.disabled = true;
     loginBtn.textContent = 'Открываю...';
     const extId = chrome.runtime?.id;
@@ -175,54 +196,12 @@ document.addEventListener('DOMContentLoaded', function() {
     authError.style.display = 'block';
   }
 
-  // «У меня лапки» — показать поле для ручного ввода токена
-  if (pawsBtn && manualAuthBlock) {
-    pawsBtn.addEventListener('click', function() {
-      const isHidden = manualAuthBlock.style.display === 'none';
-      manualAuthBlock.style.display = isHidden ? 'flex' : 'none';
-      authError.style.display = 'none';
-      if (isHidden && manualTokenInput) manualTokenInput.focus();
-    });
-  }
-
-  // Войти по вставленному токену
-  if (manualTokenSubmit && manualTokenInput) {
-    manualTokenSubmit.addEventListener('click', async function() {
-      const token = (manualTokenInput.value || '').trim();
-      authError.style.display = 'none';
-      if (!token) {
-        showAuthError('Вставьте токен.');
-        return;
-      }
-      wikiAPI.setToken(token);
-      let user = null;
-      try {
-        user = await wikiAPI.getCurrentUser();
-      } catch (e) {
-        wikiAPI.setToken(null);
-        wikiAPI.setUser(null);
-        showAuthError((e && e.message) ? e.message : 'Недействительный или просроченный токен.');
-        return;
-      }
-      if (user && (user.username || user.id !== undefined)) {
-        wikiAPI.setUser(user);
-        if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-          chrome.storage.local.set({ wikiToken: token, wikiUser: user });
-        }
-        showMainContent(user);
-      } else {
-        wikiAPI.setToken(null);
-        wikiAPI.setUser(null);
-        showAuthError('Не удалось проверить токен. Вход отменён.');
-      }
-    });
-  }
-
   // Выход
   logoutBtn.addEventListener('click', function() {
     wikiAPI.logout();
+    sendAuthMessage('LANSEARCH_LOGOUT').catch(function () {});
     if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
-      chrome.storage.local.remove(['wikiToken', 'wikiUser', 'msgtpSessionToken']);
+      chrome.storage.local.remove(['wikiToken', 'wikiUser', 'msgtpSessionToken', 'lansearchSessionToken']);
     }
     try {
       localStorage.removeItem('msgtpSessionToken');
@@ -1293,6 +1272,12 @@ async function initScripts() {
   
   if (themeToggle) {
     themeToggle.addEventListener('click', toggleTheme);
+  }
+
+  if (chrome.storage && chrome.storage.onChanged) {
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area === 'local' && (changes.lansearchSessionToken || changes.wikiToken)) checkAuth();
+    });
   }
 
   // Инициализация
