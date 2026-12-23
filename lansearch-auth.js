@@ -90,6 +90,13 @@
     if (thushima) {
       return boot.concat([
         {
+          id: 'lgs-thushima-login',
+          matches: ['https://dc3.effusion.ru/*'],
+          js: ['thushima-login.js'],
+          runAt: 'document_end',
+          allFrames: true,
+        },
+        {
           id: 'lgs-main',
           matches: HOST_MATCHES,
           excludeMatches: EXCLUDE_MATCHES,

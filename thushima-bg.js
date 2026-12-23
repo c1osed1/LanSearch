@@ -173,6 +173,26 @@
       return true;
     }
 
+    if (message.type === 'THUSHIMA_CREDENTIALS') {
+      (async () => {
+        // Пароль получает только фрейм dc3 внутри вкладки клуба и только после входа в LanSearch.
+        const fromDc3 = sender.frameId > 0 && String(sender.url || '').startsWith(DC3_ORIGIN + '/');
+        if (!fromDc3 || !sender.tab || !isClubUrl(sender.tab.url)) return { ok: false };
+        if (!(await isEnabled()) || !root.LanSearchAuth || !root.LanSearchAuth.isUnlocked()) return { ok: false };
+        const data = await new Promise((resolve) => chrome.storage.local.get(
+          ['autoLoginEnabled', 'autoLoginUsername', 'autoLoginPassword'], resolve));
+        const club = new URL(sender.tab.url);
+        const use = data.autoLoginEnabled === true;
+        return {
+          ok: true,
+          domain: club.protocol === 'https:' ? club.host : club.origin,
+          username: use ? data.autoLoginUsername || '' : '',
+          password: use ? data.autoLoginPassword || '' : '',
+        };
+      })().then(reply, () => reply({ ok: false }));
+      return true;
+    }
+
     if (message.type === 'THUSHIMA_SET') {
       (async () => {
         const enabled = message.enabled === true;

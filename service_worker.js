@@ -42,7 +42,7 @@ let alarmInFlight=null;
 
 const RAW_MANIFEST_URL='https://raw.githubusercontent.com/c1osed1/LanSearch/main/manifest.json';
 const MANIFEST_API='https://api.github.com/repos/c1osed1/LanSearch/contents/manifest.json?ref=main';
-const UPSTREAM_BASE_VERSION='2.0.2';
+const UPSTREAM_BASE_VERSION='2.0.3';
 const UPDATE_CHECK_ALARM='lgs-update-check';
 const UPDATE_CHECK_INTERVAL_MS=6*60*60*1000;
 let updateCheckInFlight=null;
