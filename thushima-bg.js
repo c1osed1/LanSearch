@@ -1,8 +1,11 @@
 /* global chrome */
 (function (root) {
   const STORAGE_KEY = 'thushimaVersion';
+  const RULE_MAP_KEY = 'thushimaRuleMap';
+  const RULE_NEXT_KEY = 'thushimaRuleNext';
   const DC3_ORIGIN = 'https://dc3.effusion.ru';
-  const RULE_BASE = 710000;
+  const RULE_ID_MAX = 2147483644;
+  let ruleJob = Promise.resolve();
   const CLUB_HOSTS = [
     'langame.com', 'langame.ru', 'langame.net', 'langame.org',
     'cls.com', 'cls.ru', 'cls.net', 'cls.org', 'cls.expert',
@@ -37,29 +40,85 @@
     return stored[STORAGE_KEY] === true;
   }
 
-  function ruleIdsForTab(tabId) {
-    const base = RULE_BASE + tabId * 4;
-    return [base, base + 1, base + 2];
+  function queueRules(task) {
+    const run = ruleJob.then(task, task);
+    ruleJob = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
-  async function clearTabRules(tabId) {
-    try {
-      await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: ruleIdsForTab(tabId) });
-    } catch (_) {}
+  function sessionStore() {
+    return chrome.storage.session || chrome.storage.local;
   }
 
-  async function installTabRules(tabId) {
-    const [redirectId, corsId, cspId] = ruleIdsForTab(tabId);
-    await chrome.declarativeNetRequest.updateSessionRules({
-      removeRuleIds: [redirectId, corsId, cspId],
-      addRules: [
+  function sessionGet(keys) {
+    return new Promise((resolve) => sessionStore().get(keys, resolve));
+  }
+
+  function sessionSet(data) {
+    return new Promise((resolve) => sessionStore().set(data, resolve));
+  }
+
+  async function ruleIdsForTab(tabId) {
+    const stored = await sessionGet([RULE_MAP_KEY, RULE_NEXT_KEY]);
+    const map = stored[RULE_MAP_KEY] && typeof stored[RULE_MAP_KEY] === 'object' ? stored[RULE_MAP_KEY] : {};
+    const key = String(tabId);
+    const existing = map[key];
+    if (Array.isArray(existing) && existing.length === 3 && existing.every((id) => Number.isInteger(id) && id >= 1)) {
+      return existing;
+    }
+    let next = Number.isInteger(stored[RULE_NEXT_KEY]) && stored[RULE_NEXT_KEY] >= 1 ? stored[RULE_NEXT_KEY] : 1;
+    if (next > RULE_ID_MAX) next = 1;
+    const ids = [next, next + 1, next + 2];
+    map[key] = ids;
+    await sessionSet({ [RULE_MAP_KEY]: map, [RULE_NEXT_KEY]: next + 4 });
+    return ids;
+  }
+
+  async function storedRuleIds(tabId) {
+    const stored = await sessionGet([RULE_MAP_KEY]);
+    const map = stored[RULE_MAP_KEY] && typeof stored[RULE_MAP_KEY] === 'object' ? stored[RULE_MAP_KEY] : {};
+    const existing = map[String(tabId)];
+    if (Array.isArray(existing) && existing.length === 3 && existing.every((id) => Number.isInteger(id) && id >= 1)) {
+      return existing;
+    }
+    return null;
+  }
+
+  async function forgetTabRules(tabId) {
+    const stored = await sessionGet([RULE_MAP_KEY]);
+    const map = stored[RULE_MAP_KEY] && typeof stored[RULE_MAP_KEY] === 'object' ? stored[RULE_MAP_KEY] : {};
+    const key = String(tabId);
+    if (!map[key]) return;
+    delete map[key];
+    await sessionSet({ [RULE_MAP_KEY]: map });
+  }
+
+  function clearTabRules(tabId) {
+    return queueRules(async () => {
+      try {
+        const ids = await storedRuleIds(tabId);
+        if (ids) await chrome.declarativeNetRequest.updateSessionRules({ removeRuleIds: ids });
+      } catch (_) {}
+      await forgetTabRules(tabId);
+    });
+  }
+
+  function installTabRules(tabId) {
+    return queueRules(async () => {
+      const [redirectId, corsId, cspId] = await ruleIdsForTab(tabId);
+      await chrome.declarativeNetRequest.updateSessionRules({
+        removeRuleIds: [redirectId, corsId, cspId],
+        addRules: [
         {
           id: redirectId,
           priority: 2,
           action: {
             type: 'redirect',
             redirect: {
-              regexSubstitution: DC3_ORIGIN + '/\\2',
+              regexSubstitution: DC3_ORIGIN + '/\\1',
             },
           },
           condition: {
@@ -99,6 +158,7 @@
           },
         },
       ],
+    });
     });
   }
 
