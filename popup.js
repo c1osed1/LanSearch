@@ -449,9 +449,32 @@ async function initScripts() {
 
 
   // ========== НАСТРОЙКИ ==========
+
+  function initThushima() {
+    const toggle = document.getElementById('thushimaToggle');
+    if (!toggle) return;
+    const paint = (enabled) => {
+      toggle.classList.toggle('enabled', enabled);
+      toggle.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      toggle.textContent = enabled ? 'Включен' : 'Выключен';
+    };
+    chrome.storage.local.get(['thushimaVersion'], (stored) => {
+      paint(stored && stored.thushimaVersion === true);
+    });
+    toggle.addEventListener('click', () => {
+      const next = toggle.getAttribute('aria-checked') !== 'true';
+      paint(next);
+      toggle.disabled = true;
+      chrome.runtime.sendMessage({ type: 'THUSHIMA_SET', enabled: next }, () => {
+        toggle.disabled = false;
+        if (chrome.runtime.lastError) paint(!next);
+      });
+    });
+  }
   
   // Инициализация всех настроек
   function initSettings() {
+    initThushima();
     initModalBypass();
     initNewUi();
     initPCStyles();

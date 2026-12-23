@@ -4,6 +4,7 @@
  */
 (function () {
   'use strict';
+  try { if (sessionStorage.getItem('lgsThushima') === '1') return; } catch (_) {}
 
   const HOST_ID = 'lansearch-tariff-studio';
   const CONCURRENCY = 6;

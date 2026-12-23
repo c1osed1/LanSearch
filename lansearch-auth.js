@@ -3,6 +3,7 @@
   const API = 'https://msgtp.langame.ru';
   const SESSION_KEY = 'lansearchSessionToken';
   const SCRIPT_IDS = [
+    'lgs-thushima',
     'lgs-new-ui',
     'lgs-theme-frames',
     'lgs-main',
@@ -78,8 +79,34 @@
     return data;
   }
 
-  function contentScriptDefs() {
-    return [
+  async function thushimaEnabled() {
+    const stored = await storageGet(['thushimaVersion']);
+    return stored.thushimaVersion === true;
+  }
+
+  async function contentScriptDefs() {
+    const thushima = await thushimaEnabled();
+    const boot = [
+      {
+        id: 'lgs-thushima',
+        matches: HOST_MATCHES,
+        excludeMatches: EXCLUDE_MATCHES,
+        js: ['thushima.js'],
+        runAt: 'document_start',
+      },
+    ];
+    if (thushima) {
+      return boot.concat([
+        {
+          id: 'lgs-main',
+          matches: HOST_MATCHES,
+          excludeMatches: EXCLUDE_MATCHES,
+          js: ['panel.js'],
+          runAt: 'document_end',
+        },
+      ]);
+    }
+    return boot.concat([
       {
         id: 'lgs-new-ui',
         matches: HOST_MATCHES,
@@ -119,7 +146,7 @@
         runAt: 'document_idle',
         world: 'MAIN',
       },
-    ];
+    ]);
   }
 
   async function unregisterScripts() {
@@ -130,7 +157,7 @@
 
   async function registerScripts() {
     await unregisterScripts();
-    await chrome.scripting.registerContentScripts(contentScriptDefs());
+    await chrome.scripting.registerContentScripts(await contentScriptDefs());
   }
 
   async function clearLocalAuth() {
@@ -294,5 +321,6 @@
     isUnlocked: () => unlocked,
     syncAuthState,
     logout,
+    registerScripts,
   };
 })(typeof globalThis !== 'undefined' ? globalThis : self);

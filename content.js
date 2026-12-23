@@ -9,6 +9,7 @@
     || hostname.endsWith('.msgtp.langame.ru')
     || hostname.endsWith('.msgpublic.langame.ru')
   ) return;
+  try { if (sessionStorage.getItem('lgsThushima') === '1') return; } catch (_) {}
   const MENU_ID = ["nav-accordion-parent", "globalMenuAccordion"];
   const SEARCH_ID = "globalMenuSearchInput";
   const STYLE_ID = "globalMenuSearchStyles";

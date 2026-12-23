@@ -1,5 +1,10 @@
 # Changelog - LanSearch Extension (Chrome)
 
+## [2.1.2] - 2026-12-23
+
+### Added
+- THUSHIMA Version: вкладка остаётся на домене клуба, а интерфейс загружается с dc3.effusion.ru. Запросы клуба к `/master_api` идут на исходный домен.
+
 ## [2.1.1] - 2026-12-23
 
 ### Fixed

@@ -13,6 +13,7 @@
 
     const path = location.pathname || '';
     if (path.includes('/pc_tasks_config')) return;
+    try { if (sessionStorage.getItem('lgsThushima') === '1') return; } catch (_) {}
     // Content CSS is injected at document_start, before the site paints.
     const root=document.documentElement;
     root.dataset.lgsEarlyTheme='1';
