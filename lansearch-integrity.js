@@ -41,12 +41,19 @@
     const release = await fetchRelease();
     const files = {};
     const paths = Object.keys(release.files).sort();
+    let readable = true;
     for (const path of paths) {
-      files[path] = await hashLocalFile(path);
+      try {
+        files[path] = await hashLocalFile(path);
+      } catch (_) {
+        readable = false;
+        files[path] = '';
+      }
     }
     const rootHash = await rootHashOf(files);
     const version = chrome.runtime.getManifest().version;
     const matches =
+      readable &&
       version === release.version &&
       rootHash === release.rootHash &&
       paths.every((path) => files[path] === release.files[path]);

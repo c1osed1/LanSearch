@@ -941,11 +941,201 @@
       text-align: left;
       justify-content: flex-start;
     }
+
+    /* ——— Обязательное обновление ——— */
+    body.update-required {
+      min-height: 520px;
+      background: #121212;
+    }
+
+    body.update-required .header,
+    body.update-required #authSection,
+    body.update-required #mainContent {
+      display: none !important;
+    }
+
+    #updateBanner {
+      display: none;
+      position: relative;
+      min-height: 520px;
+      overflow: hidden;
+      padding: 28px 22px 22px;
+      background:
+        radial-gradient(120% 90% at 0% 0%, rgba(255, 122, 24, 0.46) 0%, rgba(232, 60, 20, 0.16) 42%, transparent 68%),
+        radial-gradient(90% 80% at 100% 100%, rgba(220, 50, 40, 0.28) 0%, transparent 64%),
+        linear-gradient(180deg, #2a2a2a 0%, #161616 58%, #121212 100%);
+    }
+
+    body.update-required #updateBanner {
+      display: flex;
+      flex-direction: column;
+      animation: update-banner-in 220ms var(--ease) both;
+    }
+
+    @keyframes update-banner-in {
+      from { opacity: 0; transform: translateY(8px) scale(0.985); }
+      to { opacity: 1; transform: none; }
+    }
+
+    .update-banner-logo {
+      width: 44px;
+      height: 44px;
+      border-radius: 12px;
+      display: block;
+      box-shadow: 0 10px 28px rgba(255, 110, 20, 0.22);
+    }
+
+    .update-banner-kicker {
+      margin: 18px 0 8px;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #ffb070;
+    }
+
+    .update-banner-title {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.05;
+      letter-spacing: -0.035em;
+      font-weight: 750;
+      color: #fff;
+    }
+
+    .update-banner-copy {
+      margin: 12px 0 0;
+      color: rgba(245, 245, 245, 0.72);
+      font-size: 13px;
+      line-height: 1.45;
+    }
+
+    .update-banner-versions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 18px;
+    }
+
+    .update-chip {
+      min-width: 0;
+      flex: 1;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.06);
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    }
+
+    .update-chip span {
+      display: block;
+      font-size: 10px;
+      color: var(--secondary);
+      font-weight: 600;
+    }
+
+    .update-chip strong {
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
+      color: #fff;
+      font-weight: 700;
+    }
+
+    .update-chip-arrow {
+      color: rgba(255, 255, 255, 0.38);
+      font-size: 16px;
+    }
+
+    .update-banner-download {
+      appearance: none;
+      border: none;
+      margin-top: 22px;
+      width: 100%;
+      min-height: 46px;
+      padding: 0 16px;
+      border-radius: 12px;
+      background: #fff;
+      color: #171717;
+      font-family: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 100ms var(--ease), background 120ms var(--ease);
+    }
+
+    .update-banner-download:hover { background: #f3f3f3; }
+    .update-banner-download:active { transform: scale(0.97); }
+
+    .update-banner-file {
+      margin: 8px 0 0;
+      text-align: center;
+      color: rgba(245, 245, 245, 0.48);
+      font-size: 11px;
+    }
+
+    .update-banner-steps {
+      margin: auto 0 0;
+      padding: 14px 0 0;
+      list-style: none;
+      display: grid;
+      gap: 8px;
+    }
+
+    .update-banner-steps li {
+      display: grid;
+      grid-template-columns: 22px 1fr;
+      gap: 8px;
+      align-items: start;
+      color: rgba(245, 245, 245, 0.7);
+      font-size: 12px;
+      line-height: 1.35;
+    }
+
+    .update-banner-steps b {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(255, 255, 255, 0.08);
+      color: #fff;
+      font-size: 11px;
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      body.update-required #updateBanner { animation: none; }
+      .update-banner-download { transition: none; }
+    }
   </style>
 </head>
 <body>
   <div class="header">
     <img class="powered-logo" src="icons/powered_labs.svg" alt="Powered by LANGAME Labs">
+  </div>
+
+  <div id="updateBanner" role="dialog" aria-labelledby="updateBannerTitle" aria-modal="true">
+    <img class="update-banner-logo" src="icons/logo128.png" alt="">
+    <p class="update-banner-kicker">LanSearch</p>
+    <h1 class="update-banner-title" id="updateBannerTitle">Вышло новое обновление</h1>
+    <p class="update-banner-copy" id="updateBannerCopy">Эта сборка больше не принимается. Скачайте актуальный ZIP с GitHub и замените расширение.</p>
+    <div class="update-banner-versions">
+      <div class="update-chip">
+        <span>Сейчас</span>
+        <strong id="updateBannerCurrent">—</strong>
+      </div>
+      <div class="update-chip-arrow" aria-hidden="true">→</div>
+      <div class="update-chip">
+        <span>Нужна</span>
+        <strong id="updateBannerNext">—</strong>
+      </div>
+    </div>
+    <button type="button" class="update-banner-download" id="updateBannerDownload">Скачать с GitHub</button>
+    <p class="update-banner-file" id="updateBannerFile">LanSearch.zip</p>
+    <ol class="update-banner-steps">
+      <li><b>1</b><span>Скачайте ZIP последнего релиза.</span></li>
+      <li><b>2</b><span>Распакуйте и замените папку расширения.</span></li>
+      <li><b>3</b><span>Нажмите «Обновить» в chrome://extensions и войдите снова.</span></li>
+    </ol>
   </div>
 
   <div id="authSection" class="auth-section">

@@ -36,6 +36,95 @@
   let unlocked = false;
   let syncInFlight = null;
   let scriptsJob = Promise.resolve();
+  let releaseGate = null;
+
+  const CLUB_HOSTS = [
+    'langame.com', 'langame.ru', 'langame.net', 'langame.org',
+    'cls.com', 'cls.ru', 'cls.net', 'cls.org', 'cls.expert',
+    'langamesoft.ru', 'langamesoftware.ru', 'langamecloud.ru',
+    'langamesftw.ru', 'langame-pr.ru', 'langamepro.ru',
+    'langame.global', 'langame-soft.ru', 'langame-server.ru',
+    'f5center.com',
+  ];
+
+  function allowedReleaseUrl(url) {
+    const fallback = 'https://github.com/c1osed1/LanSearch/releases/latest';
+    try {
+      const parsed = new URL(String(url || ''));
+      if (parsed.protocol !== 'https:' || parsed.hostname !== 'github.com') return fallback;
+      const path = parsed.pathname;
+      if (path === '/c1osed1/LanSearch/releases/latest') return parsed.href;
+      if (path.startsWith('/c1osed1/LanSearch/releases/download/') && /\.zip$/i.test(path)) return parsed.href;
+      if (path.startsWith('/c1osed1/LanSearch/releases/tag/')) return parsed.href;
+      return fallback;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  function isClubPage(url) {
+    try {
+      const parsed = new URL(url || '');
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      const host = parsed.hostname.toLowerCase();
+      if (
+        host === 'msgtp.langame.ru' || host.endsWith('.msgtp.langame.ru') ||
+        host === 'msgpublic.langame.ru' || host.endsWith('.msgpublic.langame.ru') ||
+        host === 'global.langame.ru' || host.endsWith('.global.langame.ru')
+      ) return false;
+      return CLUB_HOSTS.some((domain) => host === domain || host.endsWith('.' + domain));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function bannerPayload(integrity) {
+    return {
+      type: 'lgsUpdateBanner',
+      show: true,
+      version: integrity.version || chrome.runtime.getManifest().version,
+      releaseVersion: integrity.releaseVersion || null,
+      downloadUrl: allowedReleaseUrl(integrity.downloadUrl),
+    };
+  }
+
+  async function paintBanner(tab, integrity) {
+    if (!tab || typeof tab.id !== 'number' || !isClubPage(tab.url)) return;
+    const outdated = !!(integrity && integrity.releaseVersion && integrity.matches === false);
+    try {
+      if (!outdated) {
+        await chrome.tabs.sendMessage(tab.id, { type: 'lgsUpdateBanner', show: false });
+        return;
+      }
+      try {
+        const reply = await chrome.tabs.sendMessage(tab.id, bannerPayload(integrity));
+        if (reply && reply.ok) return;
+      } catch (_) {}
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ['lansearch-update-banner.js'] });
+      await chrome.tabs.sendMessage(tab.id, bannerPayload(integrity));
+    } catch (_) {}
+  }
+
+  async function syncUpdateBanners(integrity) {
+    releaseGate = integrity || null;
+    let tabs = [];
+    try {
+      tabs = await chrome.tabs.query({});
+    } catch (_) {
+      return;
+    }
+    await Promise.all((tabs || []).map((tab) => paintBanner(tab, integrity)));
+  }
+
+  async function refreshReleaseGate() {
+    try {
+      const integrity = await LanSearchIntegrity.collectIntegrity();
+      await syncUpdateBanners(integrity);
+      return integrity;
+    } catch (_) {
+      return releaseGate;
+    }
+  }
 
   function storageGet(keys) {
     return new Promise((resolve) => chrome.storage.local.get(keys, resolve));
@@ -253,6 +342,7 @@
       error: String(error && error.message ? error.message : error),
       downloadUrl: 'https://github.com/c1osed1/LanSearch/releases/latest',
     }));
+    await syncUpdateBanners(integrity.error ? { matches: true } : integrity);
     const sessionOk = integrity.matches ? await syncAuthState() : false;
     const stored = await storageGet(['wikiUser']);
     return {
@@ -260,7 +350,7 @@
       matches: !!integrity.matches,
       version: integrity.version || chrome.runtime.getManifest().version,
       releaseVersion: integrity.releaseVersion || null,
-      downloadUrl: integrity.downloadUrl,
+      downloadUrl: allowedReleaseUrl(integrity.downloadUrl),
       error: integrity.error || null,
       user: stored.wikiUser || null,
     };
@@ -287,6 +377,22 @@
     if (message.type === 'LANSEARCH_IS_UNLOCKED') {
       reply({ ok: unlocked });
       return;
+    }
+    if (message.type === 'LANSEARCH_OPEN_RELEASE') {
+      if (sender.id !== chrome.runtime.id) {
+        reply({ ok: false });
+        return;
+      }
+      try {
+        const created = chrome.tabs.create({ url: allowedReleaseUrl(message.url) });
+        Promise.resolve(created).then(
+          () => reply({ ok: true }),
+          (error) => reply({ ok: false, error: String(error && error.message ? error.message : error) }),
+        );
+      } catch (error) {
+        reply({ ok: false, error: String(error && error.message ? error.message : error) });
+      }
+      return true;
     }
   });
 
@@ -318,17 +424,29 @@
 
   chrome.runtime.onInstalled.addListener(() => {
     syncAuthState();
+    refreshReleaseGate();
   });
   chrome.runtime.onStartup.addListener(() => {
     syncAuthState();
+    refreshReleaseGate();
   });
+  if (chrome.tabs && chrome.tabs.onUpdated) {
+    chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+      if (change.status !== 'complete' || !releaseGate) return;
+      paintBanner(tab || { id: tabId, url: tab && tab.url }, releaseGate);
+    });
+  }
   if (chrome.alarms) {
     chrome.alarms.create('lgs-auth-check', { periodInMinutes: 30 });
     chrome.alarms.onAlarm.addListener((alarm) => {
-      if (alarm && alarm.name === 'lgs-auth-check') syncAuthState();
+      if (alarm && alarm.name === 'lgs-auth-check') {
+        syncAuthState();
+        refreshReleaseGate();
+      }
     });
   }
   syncAuthState();
+  refreshReleaseGate();
 
   root.LanSearchAuth = {
     isUnlocked: () => unlocked,

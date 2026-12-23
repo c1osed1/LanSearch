@@ -115,19 +115,64 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
+  const updateBannerDownload = document.getElementById('updateBannerDownload');
+  const updateBannerCurrent = document.getElementById('updateBannerCurrent');
+  const updateBannerNext = document.getElementById('updateBannerNext');
+  const updateBannerCopy = document.getElementById('updateBannerCopy');
+  const updateBannerFile = document.getElementById('updateBannerFile');
+  let updateDownloadUrl = 'https://github.com/c1osed1/LanSearch/releases/latest';
+
+  function zipNameFromUrl(url) {
+    try {
+      const name = decodeURIComponent(new URL(url).pathname.split('/').pop() || '');
+      return /\.zip$/i.test(name) ? name : 'LanSearch.zip';
+    } catch (_) {
+      return 'LanSearch.zip';
+    }
+  }
+
+  function hideUpdateBanner() {
+    document.body.classList.remove('update-required');
+  }
+
+  function showUpdateBanner(state) {
+    const current = state.version || chrome.runtime.getManifest().version;
+    const next = state.releaseVersion || current;
+    updateDownloadUrl = state.downloadUrl || updateDownloadUrl;
+    updateBannerCurrent.textContent = current;
+    updateBannerNext.textContent = next;
+    updateBannerFile.textContent = zipNameFromUrl(updateDownloadUrl);
+    updateBannerCopy.textContent = current === next
+      ? 'Вышла новая сборка ' + next + '. Скачайте ZIP с GitHub и замените расширение.'
+      : 'Эта сборка больше не принимается. Скачайте актуальный ZIP с GitHub и замените расширение.';
+    document.body.classList.add('update-required');
+    authSection.style.display = 'none';
+    accountInfo.classList.remove('visible');
+    mainContent.style.display = 'none';
+    authError.style.display = 'none';
+  }
+
+  if (updateBannerDownload) {
+    updateBannerDownload.addEventListener('click', function () {
+      chrome.runtime.sendMessage({ type: 'LANSEARCH_OPEN_RELEASE', url: updateDownloadUrl });
+    });
+  }
+
   // Проверка авторизации при загрузке
   async function checkAuth() {
     await syncAuthFromStorage();
     try {
       const state = await sendAuthMessage('LANSEARCH_AUTH_STATE');
+      if (!state.matches && state.releaseVersion) {
+        loginBtn.disabled = true;
+        showUpdateBanner(state);
+        return;
+      }
+      hideUpdateBanner();
       if (!state.matches) {
         showAuthForm();
         loginBtn.disabled = true;
-        showAuthError(
-          'Нужна актуальная сборка LanSearch' +
-            (state.releaseVersion ? ' ' + state.releaseVersion : '') +
-            '. Скачайте последний ZIP с GitHub Releases.',
-        );
+        showAuthError(state.error || 'Не удалось проверить актуальность сборки.');
         return;
       }
       loginBtn.disabled = false;
@@ -137,6 +182,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return;
       }
     } catch (e) {
+      hideUpdateBanner();
       showAuthForm();
       showAuthError((e && e.message) ? e.message : 'Не удалось проверить сессию.');
       return;
@@ -146,6 +192,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Показать форму авторизации
   function showAuthForm() {
+    hideUpdateBanner();
     authSection.style.display = 'block';
     accountInfo.classList.remove('visible');
     mainContent.style.display = 'none';
@@ -154,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
   // Показать основной контент
   function showMainContent(user) {
+    hideUpdateBanner();
     authSection.style.display = 'none';
     accountInfo.classList.add('visible');
     accountUsername.textContent = user.username || 'Пользователь';
