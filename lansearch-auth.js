@@ -39,7 +39,6 @@
     '*://global.langame.ru/*',
     '*://*.global.langame.ru/*',
   ];
-  const TARIFF_MATCHES = HOST_MATCHES.map((pattern) => pattern.replace('/*', '/*tariff*'));
   const PC_MATCHES = HOST_MATCHES.map((pattern) => pattern.replace('/*', '/*all_clubs_pc*'));
 
   let unlocked = false;
@@ -102,14 +101,7 @@
         id: 'lgs-main',
         matches: HOST_MATCHES,
         excludeMatches: EXCLUDE_MATCHES,
-        js: ['recent-tabs.js', 'task-map-status.js', 'task-status.js', 'content.js', 'panel.js'],
-        runAt: 'document_end',
-      },
-      {
-        id: 'lgs-tariff',
-        matches: TARIFF_MATCHES,
-        excludeMatches: EXCLUDE_MATCHES,
-        js: ['tariff.js', 'gettarrifs.js'],
+        js: ['recent-tabs.js', 'task-map-status.js', 'task-status.js', 'content.js', 'panel.js', 'tariff-studio.js'],
         runAt: 'document_end',
       },
       {
