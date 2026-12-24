@@ -237,8 +237,8 @@ body[data-page='all_clubs_pc'].lan-search-hide-checkboxes form.pc .custom-contro
 
 body.lan-search-hide-comments #layoutStatusPC form.pc .comment_input,
 body.lan-search-hide-comments #layoutStatusPC form.pc input[id^='comment_'],
-html:not(.lgs-new-ui-pc) body.lan-search-hide-comments form.pc .row:has(.comment_input, input[id^='comment_']),
-html:not(.lgs-new-ui-pc) body.lan-search-hide-comments form.pc .input-group:has(.comment_input, input[id^='comment_']) {
+html:not(.lgs-new-ui-pc) body.lan-search-hide-comments form.pc .row.lgs-has-comment,
+html:not(.lgs-new-ui-pc) body.lan-search-hide-comments form.pc .input-group.lgs-has-comment {
   display: none !important;
 }
 
@@ -248,7 +248,7 @@ body.lan-search-hide-remote-download [data-target='#remoteControlDownloadModal']
   display: none !important;
 }
 
-body.lan-search-hide-remote-download .row:has(> [class*='col-'] > button[data-target='#remoteControlDownloadModal']) > [class*='col-']:has(> button[data-target='#remoteControlDownloadModal']) {
+body.lan-search-hide-remote-download .row > [class*='col-'].lgs-remote-col {
   display: none !important;
 }
 
@@ -306,7 +306,7 @@ html.lgs-new-ui-pc #layoutStatusPC form.pc .lgs-pc-row-empty {
   overflow: hidden !important;
 }
 
-/* статусные тинты по data-lgs-status (выставляется синхронно в JS — без тяжёлых :has() на каждой карточке) */
+/* статусные тинты по data-lgs-status (выставляется синхронно в JS — без тяжёлых проверок потомков на каждой карточке) */
 html.lgs-new-ui-pc #layoutStatusPC form.pc {
   contain: style;
 }
@@ -701,11 +701,9 @@ html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .lgs-pc-power-pair >
   box-sizing: border-box !important;
 }
 
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12:has(> .poweron),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12:has(> .shutdown),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group:has(> .poweron),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group:has(> .shutdown),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12:has(> .session_stop) {
+html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12.lgs-group-power,
+html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.lgs-group-power,
+html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12.lgs-group-stop {
   display: flex !important;
   width: 100% !important;
   max-width: 100% !important;
@@ -718,10 +716,7 @@ html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .btn-group.col-12:ha
   box-sizing: border-box !important;
 }
 
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .row:has(.poweron),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .row:has(.shutdown),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .row:has(.session_stop),
-html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .row:has(.lgs-pc-power-pair) {
+html.lgs-new-ui:not(.lgs-new-ui-pc) #layoutStatusPC form.pc .row.lgs-row-power {
   margin-left: 0 !important;
   margin-right: 0 !important;
   width: 100% !important;
@@ -931,7 +926,7 @@ html.lgs-new-ui-pc #layoutStatusPC .lan-search-dropdown {
   overflow: visible !important;
 }
 
-/* открытое меню поднимает всю карточку над соседними btn-pc (через класс .lgs-pc-menu-open без :has()) */
+/* открытое меню поднимает всю карточку над соседними btn-pc (через класс .lgs-pc-menu-open без проверки потомков) */
 html.lgs-new-ui-pc #layoutStatusPC form.pc.lgs-pc-menu-open,
 html.lgs-new-ui-pc #layoutStatusPC > .float-left.lgs-pc-menu-open,
 html.lgs-new-ui-pc #layoutStatusPC > [class*='float'].lgs-pc-menu-open {
@@ -1010,7 +1005,7 @@ html.lgs-new-ui .lan-search-btn {
    один ряд + scroll; второй блок — actions
    ========================================================= */
 
-html.lgs-new-ui .row:has(> .js-all-clubs-pc-clubs) {
+html.lgs-new-ui .row.lgs-row-clubs {
   display: flex !important;
   flex-direction: column !important;
   flex-wrap: nowrap !important;
@@ -1021,7 +1016,7 @@ html.lgs-new-ui .row:has(> .js-all-clubs-pc-clubs) {
   margin-bottom: 14px !important;
 }
 
-html.lgs-new-ui .row:has(> .js-all-clubs-pc-clubs) > [class*='col-'] {
+html.lgs-new-ui .row.lgs-row-clubs > [class*='col-'] {
   width: 100% !important;
   max-width: 100% !important;
   flex: 0 0 auto !important;
@@ -1198,13 +1193,13 @@ html.lgs-new-ui body.lan-search-hide-remote-download button[data-target='#remote
 }
 
 
-html.lgs-new-ui .row:has(button[data-target='#remoteControlDownloadModal']) {
+html.lgs-new-ui .row.lgs-row-remote {
   margin-left: 0 !important;
   margin-right: 0 !important;
   margin-bottom: 0 !important;
 }
 
-html.lgs-new-ui .row:has(button[data-target='#remoteControlDownloadModal']) > [class*='col-'] {
+html.lgs-new-ui .row.lgs-row-remote > [class*='col-'] {
   width: auto !important;
   max-width: none !important;
   flex: 0 0 auto !important;
@@ -1959,7 +1954,7 @@ html.lgs-new-ui .container-fluid.subscription > .alert .btn-close {
   box-shadow: none !important;
 }
 
-/* блок «Предложения партнёров» целиком (класс вешается один раз в JS — без глобального :has() на .container-fluid) */
+/* блок «Предложения партнёров» целиком (класс вешается один раз в JS — без глобальной проверки потомков на .container-fluid) */
 html.lgs-new-ui .container-fluid.lgs-partners-hidden {
   display: none !important;
 }

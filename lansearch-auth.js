@@ -259,10 +259,35 @@
     await chrome.scripting.unregisterContentScripts({ ids });
   }
 
+  function scriptKey(script) {
+    const files = (list) => (list || []).map((name) => String(name).replace(/^\//, ''));
+    return JSON.stringify([
+      script.id,
+      [...(script.matches || [])].sort(),
+      [...(script.excludeMatches || [])].sort(),
+      files(script.js),
+      files(script.css),
+      script.runAt || 'document_idle',
+      !!script.allFrames,
+      script.world || 'ISOLATED',
+    ]);
+  }
+
+  function sameScripts(registered, defs) {
+    if (!Array.isArray(registered) || registered.length !== defs.length) return false;
+    const known = new Set(registered.map(scriptKey));
+    return defs.every((def) => known.has(scriptKey(def)));
+  }
+
   function registerScripts() {
     return queueScripts(async () => {
+      const defs = await contentScriptDefs();
+      // Скрипты уже зарегистрированы и совпадают: не снимаем их, иначе вкладка,
+      // открытая в этот момент, загрузится без части функций.
+      const registered = await chrome.scripting.getRegisteredContentScripts();
+      if (sameScripts(registered, defs)) return;
       await unregisterScripts();
-      await chrome.scripting.registerContentScripts(await contentScriptDefs());
+      await chrome.scripting.registerContentScripts(defs);
     });
   }
 

@@ -4285,7 +4285,11 @@ html.lgs-amoled .btn-secondary {
       readLocal((localVal) => {
         if (localVal !== undefined) {
           finish(localVal);
-          try { chrome.storage.sync.set({ modalBypass: !!localVal }); } catch (_) {}
+          // Пишем в sync только при реальном отличии: одинаковые записи съедают лимит Chrome.
+          readSync((syncVal) => {
+            if (syncVal === !!localVal) return;
+            try { chrome.storage.sync.set({ modalBypass: !!localVal }); } catch (_) {}
+          });
           return;
         }
         readSync((syncVal) => {
@@ -9601,6 +9605,8 @@ if (window.location.hostname.includes('f5center')) {
 // Цвет дня сайт задаёт прямо в разметке. Находим сетку часов 0–23 и помечаем полосы
 // по их исходному цвету, сами цвета лежат в theme.css.
 (function initPricePolicyColors() {
+  // На карте ПК и в задачах этой таблицы нет: не ищем её и не следим за живыми статусами.
+  if (/(?:^|\/)(?:all_clubs_pc|pc_tasks|pc_tasks_config)(?:\/|$)/.test(location.pathname)) return;
   const text = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
 
   function kindOf(style) {
@@ -9681,8 +9687,16 @@ if (window.location.hostname.includes('f5center')) {
     paint();
     // Переключение клуба подгружает новые таблицы без перезагрузки страницы.
     let timer = 0;
-    new MutationObserver(() => {
-      if (!timer) timer = setTimeout(() => { timer = 0; paint(); }, 80);
+    // Перекрашиваем, только если добавились элементы сетки часов, а не любой текст на странице.
+    const gridChanged = rec => {
+      for (const node of rec.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (rec.target.closest('.lgs-price-grid') || node.textContent.includes('23')) return true;
+      }
+      return false;
+    };
+    new MutationObserver(records => {
+      if (!timer && records.some(gridChanged)) timer = setTimeout(() => { timer = 0; paint(); }, 80);
     }).observe(document.body, { childList: true, subtree: true });
   }
 

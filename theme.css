@@ -3142,10 +3142,12 @@ html.lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) thead th.lg
   display: none !important;
 }
 /* Тумблер «Отключить автозадачи»: приглушаем целиком, включённый заметно светлее */
-html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td:has(input[type="checkbox"]:not(.el_pc)):not(:has(input.el_pc)) > * {
+html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td input[type="checkbox"]:not(.el_pc),
+html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td input[type="checkbox"]:not(.el_pc) ~ * {
   filter: grayscale(1) brightness(.5);
 }
-html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td:has(input[type="checkbox"]:not(.el_pc):checked):not(:has(input.el_pc)) > * {
+html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td input[type="checkbox"]:not(.el_pc):checked,
+html[data-theme="dark"].lgs-page-pc-tasks :is(#dataTable, table.dataTable, table.table) tbody td input[type="checkbox"]:not(.el_pc):checked ~ * {
   filter: grayscale(.6) brightness(.85);
 }
 
@@ -3166,10 +3168,10 @@ html[data-theme="dark"].lgs-page-pc-tasks #massive-pc-selection-panel .lgs-task-
 /* GPU: в телеметрии исходные показания идут сеть, GPU, CPU.
    В тёмных темах рисуем компактный белый значок GPU вместо исходной
    тёмной иконки. Значение температуры и остальные значки не меняем. */
-html[data-theme="dark"] :is(#layoutStatusPC, body) form.pc :is(.pc-telemetry, .lgs-pc-telemetry) .pc-telemetry__indicator:nth-child(2 of .pc-telemetry__indicator):has(~ .pc-telemetry__indicator) :is(.pc-telemetry__icon, img, svg, i) {
+html[data-theme="dark"] :is(#layoutStatusPC, body) form.pc :is(.pc-telemetry, .lgs-pc-telemetry) .pc-telemetry__indicator:nth-child(2 of .pc-telemetry__indicator):not(:nth-last-child(1 of :where(.pc-telemetry__indicator))) :is(.pc-telemetry__icon, img, svg, i) {
   display: none !important;
 }
-html[data-theme="dark"] :is(#layoutStatusPC, body) form.pc :is(.pc-telemetry, .lgs-pc-telemetry) .pc-telemetry__indicator:nth-child(2 of .pc-telemetry__indicator):has(~ .pc-telemetry__indicator)::before {
+html[data-theme="dark"] :is(#layoutStatusPC, body) form.pc :is(.pc-telemetry, .lgs-pc-telemetry) .pc-telemetry__indicator:nth-child(2 of .pc-telemetry__indicator):not(:nth-last-child(1 of :where(.pc-telemetry__indicator)))::before {
   content: "" !important;
   display: inline-block !important;
   flex: 0 0 10px !important;
@@ -4144,9 +4146,9 @@ html[data-theme="dark"] form.pc .pc_name[style*="255,255,255"] {
 
 
 /* 15. REACT IFRAME APPS (/dashboard_business/, /desktop_management/, /products_shop_map_generator/) */
-html[data-theme="dark"]:has(#business-dashboard-root),
-html[data-theme="dark"]:has(#desktop-lan-root),
-html[data-theme="dark"]:has(#shop-map-generator-root),
+html[data-theme="dark"].lgs-app-business:not(#lgs-none),
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none),
+html[data-theme="dark"].lgs-app-shopmap:not(#lgs-none),
 html[data-theme="dark"] #business-dashboard-root,
 html[data-theme="dark"] #desktop-lan-root,
 html[data-theme="dark"] #shop-map-generator-root {
@@ -4190,9 +4192,9 @@ html[data-theme="dark"] #shop-map-generator-root {
 }
 
 /* Base body & cards inside React iframes */
-html[data-theme="dark"]:has(#business-dashboard-root) body,
-html[data-theme="dark"]:has(#desktop-lan-root) body,
-html[data-theme="dark"]:has(#shop-map-generator-root) body {
+html[data-theme="dark"].lgs-app-business:not(#lgs-none) body,
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none) body,
+html[data-theme="dark"].lgs-app-shopmap:not(#lgs-none) body {
   background-color: #141414 !important;
   color: #c9c9c9 !important;
 }
@@ -4229,14 +4231,14 @@ html[data-theme="dark"] #desktop-lan-root [data-slot="tabs-trigger"][data-state=
 }
 
 /* Inputs, selects, dropdowns, popovers, dialogs inside React iframes */
-html[data-theme="dark"]:has(#business-dashboard-root) [role="dialog"],
-html[data-theme="dark"]:has(#business-dashboard-root) [role="listbox"],
-html[data-theme="dark"]:has(#business-dashboard-root) [data-radix-popper-content-wrapper] > div,
-html[data-theme="dark"]:has(#desktop-lan-root) [role="dialog"],
-html[data-theme="dark"]:has(#desktop-lan-root) [role="listbox"],
-html[data-theme="dark"]:has(#desktop-lan-root) [data-radix-popper-content-wrapper] > div,
-html[data-theme="dark"]:has(#shop-map-generator-root) [role="dialog"],
-html[data-theme="dark"]:has(#shop-map-generator-root) [data-radix-popper-content-wrapper] > div {
+html[data-theme="dark"].lgs-app-business:not(#lgs-none) [role="dialog"],
+html[data-theme="dark"].lgs-app-business:not(#lgs-none) [role="listbox"],
+html[data-theme="dark"].lgs-app-business:not(#lgs-none) [data-radix-popper-content-wrapper] > div,
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none) [role="dialog"],
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none) [role="listbox"],
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none) [data-radix-popper-content-wrapper] > div,
+html[data-theme="dark"].lgs-app-shopmap:not(#lgs-none) [role="dialog"],
+html[data-theme="dark"].lgs-app-shopmap:not(#lgs-none) [data-radix-popper-content-wrapper] > div {
   background-color: #1e1e1e !important;
   border-color: #363636 !important;
   color: #d6d6d6 !important;
@@ -4656,12 +4658,12 @@ html[data-theme="dark"] form.pc .pc_name:not([style*="background-color"]) {
 }
 
 /* React iframe contrast polish: readable outline buttons & semantic text colors on dark cards */
-html[data-theme="dark"]:has(#business-dashboard-root),
+html[data-theme="dark"].lgs-app-business:not(#lgs-none),
 html[data-theme="dark"] #business-dashboard-root {
   --money: #a78bfa !important;
   --blue: #60a5fa !important;
 }
-html[data-theme="dark"]:has(#desktop-lan-root),
+html[data-theme="dark"].lgs-app-desktop:not(#lgs-none),
 html[data-theme="dark"] #desktop-lan-root {
   --success: #4ade80 !important;
 }
@@ -4779,7 +4781,7 @@ html[data-theme="dark"]:not(.lgs-amoled):is(.lgs-page-freenas-wrap, .lgs-page-au
 
 /* === /products_invent/: полоса Excel / Распечатать ведомость / Сохранить в цвет таблицы (была #32343a) === */
 html[data-theme="dark"].lgs-page-products-invent :is(.card-header, .panel-heading, .card-footer),
-html[data-theme="dark"].lgs-page-products-invent .alert:has(button, .btn):not([id^="langameSubscription"]):not([id^="subscription-alert"]) {
+html[data-theme="dark"].lgs-page-products-invent .alert.lgs-alert-actions:not([id^="langameSubscription"]):not([id^="subscription-alert"]) {
   background-color: var(--bg-secondary) !important;
   border-color: var(--border-color) !important;
 }
