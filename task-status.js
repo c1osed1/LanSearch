@@ -6,9 +6,26 @@
   const flag = v => v === true || norm(v) === 'true' || norm(v) === 'on' ||
     (typeof v !== 'boolean' && /^\d+$/.test(norm(v)) && Number(v) > 0);
   const knownFalse = v => v === false || ['false','0','off'].includes(norm(v));
+  // Поле тех. режима приходит не только как 1/true: бывает «00:15:00» или дата начала.
+  const techFlag = v => {
+    if (flag(v)) return true;
+    if (typeof v !== 'string') return false;
+    const s = norm(v);
+    if (/^(?:|false|off|no|none|null|undefined|нет|выкл)$/.test(s) || /^[0\s:.,tz+-]*$/.test(s)) return false;
+    return !(Number(s) <= 0);
+  };
+  // Невидимые символы и латинские двойники букв (T, e, x) не должны ломать сравнение.
+  const twins = {a:'а',b:'в',c:'с',e:'е',h:'н',k:'к',m:'м',o:'о',p:'р',t:'т',x:'х',y:'у'};
+  function cleanStatus(v) {
+    const s = norm(String(v ?? '').replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g,'')).replace(/[_.\-\u2010-\u2015]+/g,' ').replace(/\s+/g,' ').trim();
+    return /[а-я]/.test(s) ? s.replace(/[abcehkmoptxy]/g,c => twins[c]) : s;
+  }
+  // «Тех.режим», «Тех. режим», «техрежим», «Технический режим», «Тех.режим 00:15», «В тех режиме».
+  const TECH_TEXT = /^(?:в )?(?:тех(?:ническ[а-я]+|н)? ?(?:режим|врем)[а-я]*|(?:technical|tech|teh) ?(?:mode|time))(?=$|[ :;,|(])/;
   function stateText(v) {
-    const s = norm(v).replace(/[_.-]+/g,' ').replace(/\s+/g,' ').trim();
-    if (/^(?:тех(?:нический)?\s*(?:режим|время)?|technical(?: mode| time)?|tech(?: mode| time)?|teh(?: mode| time)?)$/.test(s)) return 'tech';
+    const s = cleanStatus(v);
+    if (/^(?:тех|технический|technical|tech|teh)$/.test(s)) return 'tech';
+    if (TECH_TEXT.test(s)) return /[ :(](?:выкл|откл|off|нет)/.test(s) ? '' : 'tech';
     if (/^(?:(?:ручная\s+|руч\s*)?раз(?:б)?лок(?:ирован(?:а|о)?|ировка)?|manual unlock(?:ed)?|unlocked|unlock)$/.test(s)) return 'unlocked';
     if (/^(?:занят|свободен|спит|сон|оф+лайн|заблокирован|соединение|неизвестно|busy|free|sleep(?:ing)?|offline|locked|online|connecting)$/.test(s)) return 'other';
     return '';
@@ -27,6 +44,9 @@
     return '';
   }
   const fallback = new WeakMap();
+  // Последний ответ WebSocket по каждому ПК: он может прийти раньше строки таблицы.
+  const wsLast = new Map();
+  const WS_KEEP = 120000;
   const uuid = value => String(value??'').match(/[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}|\b[a-f0-9]{32}\b/i)?.[0].replaceAll('-','').toLowerCase() || '';
   const rowUuid = row => uuid(row.querySelector('td[data-uuid], [data-uuid]')?.getAttribute('data-uuid')) || uuid(row.id);
   const rowName=row=>norm(row.cells?.[1]?.textContent||row.querySelector('td[data-sort]')?.textContent);
@@ -43,6 +63,11 @@
     if (!row.matches('tr[id^="pcID-"]') && !row.querySelector('td[data-uuid],input.el_pc') && !(rowName(row)&&row.querySelector('input[type="checkbox"]'))) return;
     const cell=statusCell(row);
     let state=rowState(row);
+    // Сайт перерисовал строку и очистил статус: возвращаем последний ответ WebSocket.
+    if(!state && wsLast.size && isBlank(row)){
+      const live=wsLast.get(rowUuid(row));
+      if(live && Date.now()-live.at<WS_KEEP && applyData(live.data,row))return;
+    }
     const cached=fallback.get(row);
     if(!state && isBlank(row) && cached?.key===rowKey(row) && cached.expires>Date.now()){
       state=cached.state;
@@ -61,22 +86,40 @@
     if(['offline','офлайн','оффлайн'].includes(status))return {text:'Офлайн',cls:'bg-dark-light'};
     if(['sleep','sleeping','asleep','спит','сон'].includes(status))return {text:'Спит',cls:'bg-dark-light'};
     const explicit=stateText(status);
-    if(/^(?:ручная разблокировка|manual unlock(?:ed)?)$/.test(status)||[data.ManualUnlock,data.manual_unlock,data.manualUnlock,data.is_manual_unlock].some(flag))return {text:'Разблокирован',cls:'bg-orange'};
-    if(explicit==='tech'||[data.tehnicalTime,data.technicalTime,data.technical_time,data.tehnical_time,data.tech_time,data.is_technical,data.technical_mode].some(flag))return {text:'Тех.режим',cls:'bg-primary'};
+    if(/^(?:ручная разблокировка|manual unlock(?:ed)?)$/.test(status))return {text:'Разблокирован',cls:'bg-orange'};
+    // Тех. режим проверяем раньше флага ручной разблокировки: они могут прийти вместе.
+    if(explicit==='tech'||[data.tehnicalTime,data.technicalTime,data.technical_time,data.tehnical_time,data.tech_time,data.is_technical,data.technical_mode].some(techFlag))return {text:'Тех.режим',cls:'bg-primary'};
     const guest=data.guest_id??data.guestId;
     const lock=data.isLock??data.is_lock;
+    const manual=[data.ManualUnlock,data.manual_unlock,data.manualUnlock,data.is_manual_unlock].filter(v=>v!==undefined&&v!==null);
+    // Обычная сессия гостя тоже снимает блокировку: это «Занят», а не «Разблокирован».
+    if(Number(guest)>0)return {text:'Занят',cls:'bg-warning'};
+    if(manual.some(flag))return {text:'Разблокирован',cls:'bg-orange'};
     if(guest!==null&&guest!==undefined&&norm(guest)!==''&&Number.isFinite(Number(guest))){
-      if(Number(guest)>0)return {text:'Занят',cls:'bg-warning'};
       if(Number(guest)===0&&flag(lock))return {text:'Свободен',cls:'bg-success'};
-      if(Number(guest)===0&&knownFalse(lock))return {text:'Разблокирован',cls:'bg-orange'};
+      // Блокировка снята, а ручной разблокировки точно нет — идёт сессия без учётной записи.
+      if(Number(guest)===0&&knownFalse(lock))return manual.length?{text:'Занят',cls:'bg-warning'}:{text:'Разблокирован',cls:'bg-orange'};
     }
     if(status==='busy'||status==='занят')return {text:'Занят',cls:'bg-warning'};
     if(status==='free'||status==='свободен')return {text:'Свободен',cls:'bg-success'};
     return null;
   }
+  // Состояние может лежать и в самом сообщении, и во вложенном объекте.
+  const parts=data=>[data,data?.config,data?.pc_data,data?.status,data?.state,data?.device_status].filter(v=>v&&typeof v==='object');
+  function pickData(data) {
+    for(const entry of parts(data)){const result=fromData(entry);if(result)return result;}
+    return null;
+  }
+  function rememberData(data,id) {
+    const key=uuid(id);
+    if(!key||!pickData(data))return;
+    wsLast.delete(key);wsLast.set(key,{data,at:Date.now()});
+    if(wsLast.size>2000)wsLast.delete(wsLast.keys().next().value);
+  }
+  globalThis.lgsRememberTaskStatus = rememberData;
   function applyData(data,row) {
     if(!row?.matches(rowSelector))return false;
-    const next=fromData(data);
+    const next=pickData(data);
     if(!next)return true; // incomplete message; retain the state already on the page
     const cell=statusCell(row);
     if(!cell)return true;
@@ -93,8 +136,7 @@
   // The actual device DTO may contain either camelCase or snake_case fields.
   // Read only exact UUID matches, never infer from a name or checkbox.
   function special(data) {
-    for(const entry of [data,data?.config,data?.pc_data,data?.status,data?.state,data?.device_status]){
-      if(!entry||typeof entry!=='object')continue;
+    for(const entry of parts(data)){
       const result=fromData(entry);
       if(result?.cls==='bg-orange')return 'unlocked';
       if(result?.cls==='bg-primary')return 'tech';
@@ -148,6 +190,8 @@
     const rows=[...document.querySelectorAll(rowSelector)].filter(r=>r.isConnected&&eligible(r));
     if(!rows.length)return;
     refreshBusy=true;
+    // Если включено собственное соединение WebSocket, переспрашиваем пустые строки.
+    try{globalThis.lgsRequestBlankPcStatus?.(40);}catch(_){}
     const wanted=new Set(rows.map(rowUuid).filter(Boolean)),resolved=new Map(),clubs=new Set();
     const hint=clubHint();
     if(hint!==lastClubHint){lastClubHint=hint;mapRetryAt=0;apiRetryAt=0;cachedClub="";clubByUuid.clear();}
@@ -277,6 +321,158 @@
       }
     });
   }
+  // ===== Галочка «В тех режиме» рядом с «Все» и «Свободные» =====
+  const TECH_BOX='lgs-task-tech-select';
+  let techBoxSeq=0,techSyncPending=false;
+  const isRowVisible=row=>!row.hidden&&row.style.display!=='none'&&getComputedStyle(row).display!=='none';
+  const isTechRow=row=>{if(!isRowVisible(row))return false;paint(row);return row.dataset.lgsTaskState==='tech';};
+  const pcBox=row=>row.querySelector('input[type="checkbox"].el_pc');
+  function selectTech(on) {
+    let total=0;
+    for(const row of document.querySelectorAll(rowSelector)){
+      const box=pcBox(row);
+      if(!box||box.disabled||!isTechRow(row))continue;
+      total++;
+      if(box.checked===on)continue;
+      box.checked=on;
+      box.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    return total;
+  }
+  // Снимаем галочку, если выбор больше ей не соответствует. Сами ПК не трогаем.
+  function syncTechBox() {
+    techSyncPending=false;
+    const boxes=[...document.querySelectorAll('input.'+TECH_BOX)].filter(b=>b.checked);
+    if(!boxes.length)return;
+    const rows=[...document.querySelectorAll(rowSelector)].filter(r=>{const b=pcBox(r);return b&&!b.disabled&&isRowVisible(r)&&r.dataset.lgsTaskState==='tech';});
+    if(!rows.length||rows.some(r=>!pcBox(r).checked))for(const b of boxes)b.checked=false;
+  }
+  function queueTechSync(){if(!techSyncPending){techSyncPending=true;requestAnimationFrame(syncTechBox);}}
+  function buildTechBlock(source) {
+    // Копия разметки «Свободные», без id, имён и обработчиков сайта.
+    const block=source.cloneNode(true);
+    const keep=/^(?:custom-|form-check|checkbox$|label$|small$|text-|d-|m[tbselrxy]?-|p[tbselrxy]?-|align-|justify-|position-|fw-)/;
+    for(const el of [block,...block.querySelectorAll('*')]){
+      for(const a of [...el.attributes])if(!['class','type','style'].includes(a.name))el.removeAttribute(a.name);
+      const kept=[...el.classList].filter(c=>keep.test(c)&&c!==TECH_BOX);
+      if(kept.length)el.className=kept.join(' ');else el.removeAttribute('class');
+    }
+    const input=block.querySelector('input[type="checkbox"]');
+    input.id=TECH_BOX+'-'+(++techBoxSeq);
+    input.classList.add(TECH_BOX);input.checked=false;input.disabled=false;
+    for(const label of block.querySelectorAll('label'))if(!label.contains(input))label.htmlFor=input.id;
+    const walk=document.createTreeWalker(block,NodeFilter.SHOW_TEXT);
+    let named=false;
+    for(let n=walk.nextNode();n;n=walk.nextNode()){
+      if(!norm(n.data))continue;
+      n.data=named?'':'В тех режиме';named=true;
+    }
+    return {block,input};
+  }
+  // Подпись стоит простым текстом сразу после поля, без отдельной обёртки.
+  function plainLabel(input) {
+    let text='';
+    for(let n=input.nextSibling;n&&!(n.nodeType===1&&(n.matches('input')||n.querySelector('input')));n=n.nextSibling)text+=n.textContent;
+    return cleanStatus(text);
+  }
+  function setLabelText(root, labelText) {
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let named = false;
+    for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      if (!norm(n.data)) continue;
+      n.data = named ? '' : labelText;
+      named = true;
+    }
+  }
+  function isolateCheckBlock(input, th) {
+    let block = input;
+    while (block !== th && !norm(block.textContent)) block = block.parentElement;
+    if (block === th) {
+      const wrap = document.createElement('span');
+      wrap.className = 'lgs-task-check-item';
+      const nodes = [input];
+      for (let n = input.nextSibling; n && !(n.nodeType === 1 && (n.matches('input, br') || n.querySelector('input'))); n = n.nextSibling) {
+        nodes.push(n);
+      }
+      input.before(wrap);
+      wrap.append(...nodes);
+      return wrap;
+    }
+    while (block.parentElement && block.parentElement !== th && block.parentElement.querySelectorAll('input[type="checkbox"]').length === 1) {
+      block = block.parentElement;
+    }
+    block.classList.add('lgs-task-check-item');
+    return block;
+  }
+  function ensureTechBox() {
+    for (const free of document.querySelectorAll('table thead input[type="checkbox"]:not(.' + TECH_BOX + ')')) {
+      const th = free.closest('th,td');
+      if (!th) continue;
+      let freeProbe = free;
+      while (freeProbe !== th && !norm(freeProbe.textContent)) freeProbe = freeProbe.parentElement;
+      const freeText = freeProbe === th ? plainLabel(free) : cleanStatus(freeProbe.textContent);
+      if (!/^свободн/.test(freeText)) continue;
+
+      let techInput = th.querySelector('input.' + TECH_BOX);
+      let freeBlock = isolateCheckBlock(free, th);
+      setLabelText(freeBlock, 'Свободные');
+
+      // Find «Все» checkbox in the same header cell if present
+      let allBlock = null;
+      for (const other of th.querySelectorAll('input[type="checkbox"]:not(.' + TECH_BOX + ')')) {
+        if (other === free) continue;
+        let probe = other;
+        while (probe !== th && !norm(probe.textContent)) probe = probe.parentElement;
+        const txt = probe === th ? plainLabel(other) : cleanStatus(probe.textContent);
+        if (/^все(?:\s|$)/.test(txt)) {
+          allBlock = isolateCheckBlock(other, th);
+          setLabelText(allBlock, 'Все');
+          break;
+        }
+      }
+
+      let techBlock = techInput ? techInput.closest('.lgs-task-tech-block') || techInput.parentElement : null;
+      if (!techInput) {
+        const made = buildTechBlock(freeBlock);
+        made.block.classList.add('lgs-task-tech-block', 'lgs-task-check-item');
+        made.block.title = 'Выбрать только ПК в тех. режиме';
+        // Клик по галочке не должен запускать сортировку столбца.
+        for (const type of ['click', 'mousedown', 'keypress', 'keydown']) {
+          made.block.addEventListener(type, e => e.stopPropagation());
+        }
+        made.input.addEventListener('change', e => {
+          e.stopPropagation();
+          const total = selectTech(made.input.checked);
+          if (made.input.checked && !total) {
+            made.input.checked = false;
+            globalThis.lgsTaskNotify?.('Нет ПК в тех. режиме', 'warning', 2000);
+          }
+        });
+        techBlock = made.block;
+        techInput = made.input;
+      } else if (techBlock) {
+        techBlock.classList.add('lgs-task-check-item');
+        setLabelText(techBlock, 'В тех режиме');
+      }
+
+      th.classList.add('lgs-task-select-th');
+      let bar = th.querySelector(':scope > .lgs-task-header-checks');
+      if (!bar) {
+        bar = document.createElement('div');
+        bar.className = 'lgs-task-header-checks';
+        th.append(bar);
+      }
+      if (allBlock && allBlock.parentElement !== bar) bar.append(allBlock);
+      if (freeBlock && freeBlock.parentElement !== bar) bar.append(freeBlock);
+      if (techBlock && techBlock.parentElement !== bar) bar.append(techBlock);
+      // Remove stray <br> separators directly in th that caused tall vertical gaps
+      for (const br of th.querySelectorAll(':scope > br')) br.remove();
+    }
+  }
+  document.addEventListener('change',queueTechSync);
+  document.addEventListener('click',queueTechSync);
+  ensureTechBox();
+
   // Only the initial render is gated. Reuse the existing row observer;
   // no polling or extra observer. A bounded deadline keeps controls usable.
   function revealTasks(){
@@ -313,7 +509,7 @@
       pending=true;requestAnimationFrame(()=>{
         pending=false;
         for(const r of dirty)paint(r);
-        dirty.clear();checkInitialRows();scheduleRefresh();
+        dirty.clear();checkInitialRows();scheduleRefresh();ensureTechBox();queueTechSync();
       });
     }
   }
@@ -322,6 +518,7 @@
     for(const rec of records){
       const el=rec.target.nodeType===1?rec.target:rec.target.parentElement;
       const row=el?.closest('tr');
+      if(rec.type==='childList'&&(el?.closest('thead')||[...rec.addedNodes].some(n=>n.nodeType===1&&(n.matches('thead')||n.querySelector('thead')))))ensureTechBox();
       if(row&& (rec.type==='attributes'&&el===row || statusCell(row)?.contains(el)))enqueue(row);
       if(rec.type==='childList'){
         for(const added of rec.addedNodes){

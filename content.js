@@ -4285,7 +4285,11 @@ html.lgs-amoled .btn-secondary {
       readLocal((localVal) => {
         if (localVal !== undefined) {
           finish(localVal);
-          try { chrome.storage.sync.set({ modalBypass: !!localVal }); } catch (_) {}
+          // Пишем в sync только при реальном отличии: одинаковые записи съедают лимит Chrome.
+          readSync((syncVal) => {
+            if (syncVal === !!localVal) return;
+            try { chrome.storage.sync.set({ modalBypass: !!localVal }); } catch (_) {}
+          });
           return;
         }
         readSync((syncVal) => {
@@ -4336,6 +4340,7 @@ html.lgs-amoled .btn-secondary {
   }
 
 
+  globalThis.lgsTaskNotify = showNotification;
   function showNotification(message, type = 'success', duration = 4000) {
 
     const existingNotifications = document.querySelectorAll('.lan-search-notification');
@@ -5162,6 +5167,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const selectBtn = document.createElement('button');
+    selectBtn.className = 'lgs-task-btn lgs-task-btn--select';
     selectBtn.textContent = 'Выбрать';
     selectBtn.style.cssText = `
       flex: 1;
@@ -5198,6 +5204,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const deselectBtn = document.createElement('button');
+    deselectBtn.className = 'lgs-task-btn lgs-task-btn--deselect';
     deselectBtn.textContent = 'Снять';
     deselectBtn.style.cssText = `
       flex: 1;
@@ -5243,6 +5250,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const selectAllBtn = document.createElement('button');
+    selectAllBtn.className = 'lgs-task-btn lgs-task-btn--all';
     selectAllBtn.textContent = '✓ Все';
     selectAllBtn.style.cssText = createQuickButtonStyle('#17a2b8');
     selectAllBtn.addEventListener('click', () => selectAllPCs(table));
@@ -5250,6 +5258,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const selectFreeBtn = document.createElement('button');
+    selectFreeBtn.className = 'lgs-task-btn lgs-task-btn--free';
     selectFreeBtn.textContent = '✓ Свободные';
     selectFreeBtn.style.cssText = createQuickButtonStyle('#28a745');
     selectFreeBtn.addEventListener('click', () => selectFreePCs(table));
@@ -5257,6 +5266,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const clearAllBtn = document.createElement('button');
+    clearAllBtn.className = 'lgs-task-btn lgs-task-btn--clear';
     clearAllBtn.textContent = '✗ Очистить';
     clearAllBtn.style.cssText = createQuickButtonStyle('#6c757d');
     clearAllBtn.addEventListener('click', () => clearAllPCs(table));
@@ -5264,6 +5274,7 @@ html.lgs-amoled .btn-secondary {
     
     
     const invertBtn = document.createElement('button');
+    invertBtn.className = 'lgs-task-btn lgs-task-btn--invert';
     invertBtn.textContent = '↔ Инверт';
     invertBtn.style.cssText = createQuickButtonStyle('#ffc107');
     invertBtn.addEventListener('click', () => invertSelection(table));
@@ -7608,6 +7619,7 @@ html.lgs-amoled .btn-secondary {
   }
 
   function syncNewUiStatusLine(form) {
+    globalThis.lgsFixPcStatus?.(form);
     const status = form.querySelector('[data-type="status"]');
     if (!status) return;
 
@@ -8387,52 +8399,40 @@ window.lanSearchProcessPCData = function processPCData(data) {
   }
   
     
-    if (!data.UUID) {
+    const uuid = data && (data.UUID || data.uuid || data.config?.UUID || data.pc_data?.UUID);
+    if (!uuid) {
       return;
     }
-    
 
-    const statusSignature = `${data.isLock}_${data.guest_id}_${data.tehnicalTime}_${data.ManualUnlock}_${data.status_pc}`;
-    if (!window._lanSearchLastPCStatus) {
-      window._lanSearchLastPCStatus = {};
+    // Ответ мог прийти раньше строки таблицы или до её перерисовки — запоминаем его.
+    if (typeof globalThis.lgsRememberTaskStatus === 'function') {
+      globalThis.lgsRememberTaskStatus(data, uuid);
     }
-    if (window._lanSearchLastPCStatus[data.UUID] === statusSignature) {
+
+    // Только полное совпадение UUID (без учёта регистра и дефисов): по первым
+    // 8 символам статус мог попасть в строку другого ПК.
+    const plain = value => String(value || '').replace(/[^a-z0-9]/gi, '').toLowerCase();
+    const wanted = plain(uuid);
+    const uuidCell = Array.from(document.querySelectorAll('td[data-uuid]'))
+      .find(td => plain(td.getAttribute('data-uuid')) === wanted);
+    const row = uuidCell ? uuidCell.closest('tr') : null;
+    if (!row) {
       return;
     }
-    window._lanSearchLastPCStatus[data.UUID] = statusSignature;
-    
-    
-    
 
-    const uuidCell = document.querySelector(`td[data-uuid="${data.UUID}"]`);
-    if (uuidCell) {
-      const row = uuidCell.closest('tr');
-      if (row) {
-        return processPCDataWithRow(data, row);
+    // На /pc_tasks/ повтор не отбрасываем: сайт мог очистить ячейку после прошлого ответа.
+    if (typeof globalThis.lgsApplyTaskStatus !== 'function') {
+      const statusSignature = `${data.isLock}_${data.guest_id}_${data.tehnicalTime}_${data.ManualUnlock}_${data.status_pc}`;
+      if (!window._lanSearchLastPCStatus) {
+        window._lanSearchLastPCStatus = {};
       }
-    }
-    
-
-    const row = document.querySelector(`tr:has(td[data-uuid="${data.UUID}"])`);
-    if (row) {
-      return processPCDataWithRow(data, row);
-    }
-    
-    
-
-    const allUuidCells = document.querySelectorAll('td[data-uuid]');
-    
-
-    const partialMatch = Array.from(allUuidCells).find(td => 
-      td.getAttribute('data-uuid') && td.getAttribute('data-uuid').includes(data.UUID.substring(0, 8))
-    );
-    if (partialMatch) {
-      const row = partialMatch.closest('tr');
-      if (row) {
-        return processPCDataWithRow(data, row);
+      if (window._lanSearchLastPCStatus[wanted] === statusSignature) {
+        return;
       }
+      window._lanSearchLastPCStatus[wanted] = statusSignature;
     }
-    
+
+    return processPCDataWithRow(data, row);
   }
   
   function processPCDataWithRow(data, row) {
@@ -9091,8 +9091,11 @@ function sendPCCommand(uuid, command = 'showConfig') {
 }
 
 
-function requestAllPCStatus() {
-  
+let blankStatusCursor = 0;
+globalThis.lgsRequestBlankPcStatus = limit => requestAllPCStatus(limit);
+
+function requestAllPCStatus(limit) {
+  const isTasksPage = window.location.pathname.includes('/pc_tasks/');
 
   const pcRows = document.querySelectorAll('tr:has(td[data-uuid])');
   
@@ -9119,7 +9122,8 @@ function requestAllPCStatus() {
       if (!uuid) return;
       
 
-      const sortingCell = row.querySelector('td.sorting_1');
+      // td.sorting_1 — столбец текущей сортировки, а не статус; на /pc_tasks/ статус всегда в первой ячейке.
+      const sortingCell = isTasksPage ? row.cells[0] : row.querySelector('td.sorting_1');
       if (sortingCell && sortingCell.textContent.trim() === '') {
         emptyPCs.push({uuid, index});
       } else {
@@ -9127,6 +9131,12 @@ function requestAllPCStatus() {
     });
     
     
+
+    if (limit > 0 && emptyPCs.length > limit) {
+      const start = blankStatusCursor % emptyPCs.length;
+      blankStatusCursor = start + limit;
+      emptyPCs = emptyPCs.concat(emptyPCs).slice(start, start + limit);
+    }
 
     emptyPCs.forEach((pc, index) => {
       sendPCCommand(pc.uuid, 'showConfig');
@@ -9357,4 +9367,341 @@ if (window.location.hostname.includes('f5center')) {
     } else {
     }
   }, 500);
-} 
+}
+
+
+// ===== /freenas_auto_swap_config/: разделы настроек карточками на всю ширину =====
+// Сайт рисует настройки одной узкой колонкой слева (без заголовка «Параметр / Значение»).
+// Находим разделы по известным названиям (или заголовкам), раскладываем карточками
+// в несколько колонок и переносим исходные DOM-узлы целиком, сохраняя все обработчики.
+(function initAutoSwapConfigLayout() {
+  if (!/(?:^|\/)freenas_auto_swap_config(?:\/|$)/.test(window.location.pathname)) return;
+  document.documentElement.classList.add('lgs-page-auto-swap-config');
+
+  const text = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+  const CONTROL = 'input:not([type="hidden"]), select, textarea, button, .btn';
+  const TEXT_CONTROL = 'input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"]), select, textarea';
+  const KNOWN = new Set([
+    'основное',
+    'проверки',
+    'подмена',
+    'truenasd',
+    'перед сессией гостя',
+    'сеть iscsi',
+    'уведомления'
+  ]);
+  const SHELL = 'html, body, main, .layout__content, .content-wrapper, .page-content, .page-wrapper, #wrapper, .wrapper';
+  const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'OPTION', 'A', 'NAV', 'ASIDE', 'HEADER', 'FOOTER']);
+
+  function isKnownTitle(el) {
+    if (!el || SKIP_TAGS.has(el.tagName)) return false;
+    if (el.closest('nav, aside, .sidebar, .left-sidebar, .menu, .navbar, header')) return false;
+    if (el.querySelector(CONTROL)) return false;
+    const t = text(el).toLowerCase();
+    return t.length > 0 && KNOWN.has(t);
+  }
+
+  function isSectionHeading(el) {
+    if (!el || SKIP_TAGS.has(el.tagName)) return false;
+    if (el.querySelector(CONTROL)) return false;
+    const t = text(el);
+    if (!t || t.length > 70) return false;
+    if (KNOWN.has(t.toLowerCase())) return true;
+    if (/^H[1-6]$|^LEGEND$/.test(el.tagName)) return true;
+    if (el.tagName === 'TR') {
+      const cells = Array.from(el.cells).filter(c => text(c));
+      return cells.length === 1;
+    }
+    return false;
+  }
+
+  function classifyRow(row) {
+    row.classList.add('lgs-asc-row');
+    const visChildren = Array.from(row.children).filter(
+      ch => ch.tagName !== 'SCRIPT' && ch.tagName !== 'STYLE' && !(ch.tagName === 'INPUT' && ch.type === 'hidden')
+    );
+    const hasTextControl = !!row.querySelector(TEXT_CONTROL);
+    const hasCheckbox = !!row.querySelector('input[type="checkbox"], input[type="radio"]');
+    if (!hasTextControl && hasCheckbox) {
+      row.classList.add('lgs-asc-row--toggle');
+    } else if (visChildren.length >= 3) {
+      row.classList.add('lgs-asc-row--3col');
+    } else if (visChildren.length <= 1) {
+      row.classList.add('lgs-asc-row--1col');
+    }
+  }
+
+  function widenAncestors(el) {
+    for (let p = el?.parentElement; p && !p.matches(SHELL); p = p.parentElement) {
+      p.classList.add('lgs-asc-wrap');
+    }
+  }
+
+  function findKnownHeadings() {
+    const all = Array.from(document.querySelectorAll('h1,h2,h3,h4,h5,h6,legend,th,td,tr,p,div,span,b,strong,label'));
+    const raw = all.filter(isKnownTitle);
+    // Keep the deepest match per title (or its enclosing <tr> if in a table row without controls)
+    const picked = [];
+    for (const el of raw) {
+      if (raw.some(other => other !== el && el.contains(other))) continue;
+      const tr = el.closest('tr');
+      const target = (tr && !tr.querySelector(CONTROL) && text(tr).toLowerCase() === text(el).toLowerCase()) ? tr : el;
+      if (!picked.includes(target)) picked.push(target);
+    }
+    return picked;
+  }
+
+  function liftToCommonParent(nodes) {
+    if (nodes.length < 2) return null;
+    // Try lifting each node up to 3 levels until all nodes share the same parent
+    // and each lifted node still contains only its own heading (or its own section).
+    const parents = new Set(nodes.map(n => n.parentElement).filter(Boolean));
+    if (parents.size === 1) {
+      return { parent: nodes[0].parentElement, items: nodes, mode: 'siblings' };
+    }
+    // Check if headings are inside sibling section wrappers (e.g. <div class="section"><h5>...</h5>...</div>)
+    let cur = nodes.slice();
+    for (let depth = 0; depth < 3; depth++) {
+      cur = cur.map(n => n.parentElement || n);
+      const unique = Array.from(new Set(cur));
+      if (unique.length === nodes.length) {
+        const pSet = new Set(unique.map(n => n.parentElement).filter(Boolean));
+        if (pSet.size === 1 && !unique[0].parentElement.matches(SHELL)) {
+          return { parent: unique[0].parentElement, items: unique, mode: 'sections' };
+        }
+      }
+    }
+    return null;
+  }
+
+  function apply() {
+    if (document.querySelector('.lgs-asc-list[data-ls-autoswap-layout]')) return true;
+    const headings = findKnownHeadings();
+    if (headings.length < 2) return false;
+
+    const info = liftToCommonParent(headings);
+    if (!info || !info.parent) return false;
+
+    const { parent, items, mode } = info;
+    const table = parent.tagName === 'TBODY' ? parent.closest('table') : (parent.tagName === 'TABLE' ? parent : null);
+
+    // Case C: sections are already wrapped in sibling containers
+    if (mode === 'sections' && !table) {
+      for (const sec of items) {
+        sec.classList.add('lgs-asc-group');
+        const h = headings.find(hd => sec.contains(hd));
+        if (h) h.classList.add('lgs-asc-section');
+        const rowCandidates = Array.from(sec.querySelectorAll('tr, .row, .form-group, .mb-2, .mb-3, .setting-row'))
+          .filter(r => r !== sec && r !== h && r.querySelector(CONTROL) && !r.querySelector('.lgs-asc-row'));
+        const rows = rowCandidates.length
+          ? rowCandidates.filter(r => !rowCandidates.some(other => other !== r && r.contains(other)))
+          : Array.from(sec.children).filter(ch => ch !== h && ch.querySelector(CONTROL));
+        rows.forEach(classifyRow);
+      }
+      parent.classList.add('lgs-asc-list');
+      parent.setAttribute('data-ls-autoswap-layout', 'sections');
+      widenAncestors(parent);
+      return true;
+    }
+
+    // Case A (flat siblings in div/form) & Case B (table rows) & Case D (heading + table/div pairs)
+    const list = table || parent;
+    const rawChildren = table
+      ? Array.from(table.tBodies).flatMap(body => Array.from(body.rows))
+      : Array.from(parent.children);
+    if (!rawChildren.length) return false;
+
+    // Skip any leading page title/alert above the first known section heading
+    const firstIdx = rawChildren.findIndex(ch => items.includes(ch) || items.some(it => ch.contains(it)));
+    if (firstIdx === -1) return false;
+    const children = rawChildren.slice(firstIdx);
+
+    let group = null;
+    const groups = [];
+    const startGroup = () => {
+      group = document.createElement(table ? 'tbody' : 'div');
+      group.className = 'lgs-asc-group';
+      groups.push(group);
+    };
+
+    for (const el of children) {
+      if (el.tagName === 'HR') {
+        el.classList.add('lgs-asc-sep');
+        continue;
+      }
+      const isHeading = items.includes(el) || isSectionHeading(el);
+      if (isHeading) {
+        startGroup();
+        el.classList.add('lgs-asc-section');
+        group.append(el);
+        continue;
+      }
+      if (!group) startGroup();
+      if (el.querySelector(CONTROL)) {
+        // Structure D: heading followed by a sub-table or wrapper containing multiple setting rows
+        const subRows = el.tagName === 'TABLE'
+          ? Array.from(el.tBodies).flatMap(b => Array.from(b.rows))
+          : (el.querySelectorAll(CONTROL).length > 3 ? Array.from(el.children).filter(c => c.querySelector(CONTROL)) : []);
+        if (subRows.length >= 2) {
+          el.classList.add('lgs-asc-sublist');
+          subRows.forEach(classifyRow);
+          group.append(el);
+        } else {
+          classifyRow(el);
+          group.append(el);
+        }
+      } else if (text(el)) {
+        // Non-control note/description inside a section
+        group.append(el);
+      }
+    }
+
+    if (!groups.length) return false;
+    if (table) {
+      Array.from(table.tBodies).forEach(body => { if (!body.rows.length) body.remove(); });
+      table.append(...groups);
+    } else {
+      parent.append(...groups);
+    }
+
+    list.classList.add('lgs-asc-list');
+    list.setAttribute('data-ls-autoswap-layout', table ? 'table' : 'siblings');
+    widenAncestors(list);
+    return true;
+  }
+
+  let timer = 0;
+  let observer = null;
+  function schedule() {
+    if (timer) return;
+    timer = setTimeout(() => {
+      timer = 0;
+      if (apply() && observer) {
+        // Keep watching lightly only if the grouped list gets replaced by AJAX
+      }
+    }, 60);
+  }
+
+  function start() {
+    apply();
+    if (!observer && document.body && typeof MutationObserver !== 'undefined') {
+      observer = new MutationObserver(() => {
+        if (!document.querySelector('.lgs-asc-list[data-ls-autoswap-layout]')) schedule();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', start, { once: true });
+  } else {
+    start();
+  }
+  window.addEventListener('load', () => { if (!apply()) setTimeout(apply, 800); }, { once: true });
+})();
+
+
+// ===== «Ценовая политика для клубов»: метки для спокойных цветов в тёмной теме =====
+// Цвет дня сайт задаёт прямо в разметке. Находим сетку часов 0–23 и помечаем полосы
+// по их исходному цвету, сами цвета лежат в theme.css.
+(function initPricePolicyColors() {
+  // На карте ПК и в задачах этой таблицы нет: не ищем её и не следим за живыми статусами.
+  if (/(?:^|\/)(?:all_clubs_pc|pc_tasks|pc_tasks_config)(?:\/|$)/.test(location.pathname)) return;
+  const text = el => (el?.textContent || '').replace(/\s+/g, ' ').trim();
+
+  function kindOf(style) {
+    const pick = value => {
+      const m = /rgba?\(([^)]+)\)/.exec(value || '');
+      if (!m) return null;
+      const n = m[1].split(/[\s,/]+/).filter(Boolean).map(Number);
+      return n.length > 3 && n[3] < 0.15 ? null : n;
+    };
+    const rgb = pick(style.backgroundColor) || pick(style.backgroundImage);
+    if (!rgb) return '';
+    const [r, g, b] = rgb;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+    if (min > 200 && d < 30) return 'line';
+    if (max < 60 || d / max < 0.3) return '';
+    const hue = (max === r ? ((g - b) / d + 6) % 6 : max === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+    if (hue >= 28 && hue < 75) return 'weekday';
+    if (hue >= 75 && hue < 175) return 'transition';
+    if (hue >= 175 && hue < 265) return 'weekend';
+    return 'other';
+  }
+
+  function gridOf(cell) {
+    const row = cell.parentElement;
+    if (!row) return null;
+    const hours = Array.from(row.children, text);
+    if (!['0', '1', '12', '22', '23'].every(h => hours.includes(h))) return null;
+    let grid = row.closest('table') || row.parentElement;
+    // Столбец «Тип дня» может быть отдельным блоком рядом с сеткой.
+    for (let up = grid, i = 0; up && i < 4 && up !== document.body; up = up.parentElement, i++) {
+      if (/Тип дня/.test(up.textContent)) {
+        const count = Array.from(up.querySelectorAll('th, td, div, span')).filter(el => !el.children.length && text(el) === '23').length;
+        if (count === 1) grid = up;
+        break;
+      }
+    }
+    return grid;
+  }
+
+  function paint() {
+    const seen = new Set();
+    for (const cell of document.querySelectorAll('th, td, div, span')) {
+      if (cell.children.length > 1 || text(cell) !== '23') continue;
+      const grid = gridOf(cell);
+      if (!grid || seen.has(grid)) continue;
+      seen.add(grid);
+      const fresh = [grid, ...grid.querySelectorAll('*')].filter(el => !el.hasAttribute('data-lgs-price'));
+      const kinds = fresh.map(el => kindOf(getComputedStyle(el)) || kindOf(el.style));
+      const dark = document.documentElement.getAttribute('data-theme') === 'dark';
+      fresh.forEach((el, i) => {
+        el.setAttribute('data-lgs-price', kinds[i]);
+        if (!dark) return;
+        // Инлайновый !important не перебить стилями: значение оставляем, снимаем только приоритет.
+        for (const name of Array.from(el.style)) {
+          if (/^(?:background|border|color$|outline)/.test(name) && el.style.getPropertyPriority(name)) {
+            el.style.setProperty(name, el.style.getPropertyValue(name));
+          }
+        }
+      });
+      grid.classList.add('lgs-price-grid');
+    }
+    return seen.size;
+  }
+
+  function hasTitle() {
+    try {
+      return document.evaluate("boolean(//*[not(self::a or self::script or self::option) and text()[contains(., 'Ценовая политика')]])",
+        document.body, null, XPathResult.BOOLEAN_TYPE, null).booleanValue;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  let started = false;
+  function start() {
+    if (started || !document.body || !hasTitle()) return;
+    started = true;
+    paint();
+    // Переключение клуба подгружает новые таблицы без перезагрузки страницы.
+    let timer = 0;
+    // Перекрашиваем, только если добавились элементы сетки часов, а не любой текст на странице.
+    const gridChanged = rec => {
+      for (const node of rec.addedNodes) {
+        if (node.nodeType !== 1) continue;
+        if (rec.target.closest('.lgs-price-grid') || node.textContent.includes('23')) return true;
+      }
+      return false;
+    };
+    new MutationObserver(records => {
+      if (!timer && records.some(gridChanged)) timer = setTimeout(() => { timer = 0; paint(); }, 80);
+    }).observe(document.body, { childList: true, subtree: true });
+  }
+
+  start();
+  if (!started) {
+    window.addEventListener('load', () => { start(); setTimeout(start, 1500); }, { once: true });
+  }
+})();

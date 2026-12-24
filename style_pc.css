@@ -1,7 +1,7 @@
 /* Современные стили для карты компьютеров клуба */
 
 /* Сетка карточек ПК: убираем перехлёст рядов и «зацеп» float при разной высоте карточек */
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) {
+html:not(.lgs-new-ui-pc) #layoutStatusPC.lgs-has-pc-cards {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
@@ -9,18 +9,16 @@ html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) {
   gap: 6px 4px;
 }
 
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left,
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"] {
+html:not(.lgs-new-ui-pc) #layoutStatusPC.lgs-has-pc-cards > .float-left,
+html:not(.lgs-new-ui-pc) #layoutStatusPC.lgs-has-pc-cards > [class*="float"] {
   float: none !important;
   margin: 0 !important;
   position: relative;
   z-index: 1;
 }
 
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left:has(.dropdown-menu.show),
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > .float-left:has(.lan-search-dropdown.menu-open),
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"]:has(.dropdown-menu.show),
-html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="float"]:has(.lan-search-dropdown.menu-open) {
+html:not(.lgs-new-ui-pc) #layoutStatusPC.lgs-has-pc-cards > .float-left.lgs-menu-shown,
+html:not(.lgs-new-ui-pc) #layoutStatusPC.lgs-has-pc-cards > [class*="float"].lgs-menu-shown {
   z-index: 1000 !important;
 }
 
@@ -95,51 +93,46 @@ html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="flo
 
 /* Цвет карточки в зависимости от статуса */
 /* По классам status-* */
-.lan-search-pc-card:has(.lan-search-pc-status.status-free) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="free"] {
   background: rgba(40, 167, 69, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.status-busy) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="busy"] {
   background: rgba(220, 53, 69, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.status-connection) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="connection"] {
   background: rgba(108, 117, 125, 0.5);
 }
 
 /* По Bootstrap классам bg-* на статусе */
-.lan-search-pc-card:has(.lan-search-pc-status.bg-warning) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="warning"] {
   background: rgba(255, 193, 7, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.bg-success) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="success"] {
   background: rgba(40, 167, 69, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.bg-danger) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="danger"] {
   background: rgba(220, 53, 69, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.bg-info) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="info"] {
   background: rgba(23, 162, 184, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.bg-secondary) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="secondary"] {
   background: rgba(108, 117, 125, 0.5);
 }
 
-.lan-search-pc-card:has(.lan-search-pc-status.bg-primary) {
+.lan-search-pc-card[data-lgs-tint][data-lgs-tint="primary"] {
   background: rgba(0, 123, 255, 0.5);
 }
 
 /* Фиолетовый для ручной разблокировки - должен иметь приоритет над другими статусами */
 .lan-search-pc-card.pc-manual-unlock,
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-warning),
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-success),
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-danger),
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-info),
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-secondary),
-.lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-primary) {
+.lan-search-pc-card.pc-manual-unlock[data-lgs-tint]:is([data-lgs-tint="warning"], [data-lgs-tint="success"], [data-lgs-tint="danger"], [data-lgs-tint="info"], [data-lgs-tint="secondary"], [data-lgs-tint="primary"]) {
   background: rgb(85 72 253 / 44%) !important;
 }
 
@@ -310,49 +303,44 @@ html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="flo
   border-color: #444;
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.status-free) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="free"] {
   background: rgba(40, 167, 69, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.status-busy) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="busy"] {
   background: rgba(220, 53, 69, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.status-connection) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="connection"] {
   background: rgba(108, 117, 125, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-warning) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="warning"] {
   background: rgba(255, 193, 7, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-success) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="success"] {
   background: rgba(40, 167, 69, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-danger) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="danger"] {
   background: rgba(220, 53, 69, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-info) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="info"] {
   background: rgba(23, 162, 184, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-secondary) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="secondary"] {
   background: rgba(108, 117, 125, 0.5);
 }
 
-[data-theme="dark"] .lan-search-pc-card:has(.lan-search-pc-status.bg-primary) {
+[data-theme="dark"] .lan-search-pc-card[data-lgs-tint][data-lgs-tint="primary"] {
   background: rgba(0, 123, 255, 0.5);
 }
 
 [data-theme="dark"] .lan-search-pc-card.pc-manual-unlock,
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-warning),
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-success),
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-danger),
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-info),
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-secondary),
-[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock:has(.lan-search-pc-status.bg-primary) {
+[data-theme="dark"] .lan-search-pc-card.pc-manual-unlock[data-lgs-tint]:is([data-lgs-tint="warning"], [data-lgs-tint="success"], [data-lgs-tint="danger"], [data-lgs-tint="info"], [data-lgs-tint="secondary"], [data-lgs-tint="primary"]) {
   background: rgba(128, 0, 128, 0.5) !important;
 }
 
@@ -450,7 +438,7 @@ html:not(.lgs-new-ui-pc) #layoutStatusPC:has(.lan-search-pc-card) > [class*="flo
 }
 
 /* Скрываем кнопку дропдауна когда меню открыто */
-.lan-search-dropdown:has(.dropdown-menu.show) .lan-search-dropdown-toggle {
+.lan-search-dropdown.lgs-menu-shown .lan-search-dropdown-toggle {
     opacity: 0;
 }
 
@@ -499,6 +487,6 @@ body[data-page="all_clubs_pc"].lan-search-hide-checkboxes form.pc .custom-contro
 }
 
 /* Скрытие комментариев ПК - только на странице /all_clubs_pc/ */
-body[data-page="all_clubs_pc"].lan-search-hide-comments form.pc .row .col-12 .input-group:has(.comment_input) {
+body[data-page="all_clubs_pc"].lan-search-hide-comments form.pc .row .col-12 .input-group.lgs-has-comment {
     display: none !important;
 }
